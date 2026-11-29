@@ -697,13 +697,17 @@ def test_an_idea_that_explains_a_subset_strikes_and_marks_only_those_steps():
     assert "r3c3" not in {e[1]["data-cell"] for e in page.find("text", "cand")}
 
 
+def test_routine_steps_after_an_ideas_first_explained_step_are_accepted():
+    _toy(SUBSET_STEPS, _key(1, 3, explains=[1]))
+
+
 def test_the_steps_an_idea_does_not_explain_are_applied_but_not_drawn():
     page = _toy(
         [
             make_step(["row 1"], (0, 0), [1, 2, 3]),
             make_step(["white-a"], (0, 0), [2, 3]),
         ],
-        _key(1, 2, explains=[2]),
+        _key(1, 2, explains=[1]),
     )
 
     grid = page.grids()[1]
@@ -712,8 +716,9 @@ def test_the_steps_an_idea_does_not_explain_are_applied_but_not_drawn():
         for e in page.find("text", "cand")
         if e[3] == grid and e[1]["data-cell"] == "r1c1"
     }
-    assert drawn == {1, 2, 3}
-    assert _struck(page, grid) == {("r1c1", 1)}
+    assert drawn == {2, 3, 4}
+    assert _struck(page, grid) == {("r1c1", 4)}
+    assert page.find("details", "also")
 
 
 def test_a_later_unexplained_step_leaves_the_explained_steps_start_alone():
@@ -788,6 +793,10 @@ def test_extra_marks_draw_on_the_ideas_grid():
         (_key(1, 3, explains="1"), r"entry 1.*explains.*list"),
         (_key(1, 3, explains=[]), r"entry 1.*explains.*empty"),
         (
+            _key(1, 3, explains=[2, 3]),
+            r"entry 1.*key idea.*first explained step is 2.*routine steps.*fill",
+        ),
+        (
             _key(1, 3, marks=[{"type": "circle", "cell": "r5c1"}]),
             r"entry 1.*mark 1.*r5c1.*outside the grid",
         ),
@@ -818,6 +827,7 @@ def test_extra_marks_draw_on_the_ideas_grid():
         "repeated",
         "not-a-list",
         "empty",
+        "routine-before-first-explained",
         "circle-outside",
         "arrow-outside",
         "unknown-type",
@@ -938,11 +948,18 @@ def test_an_assumed_digit_the_steps_do_not_eliminate_is_refused_naming_it():
 
 
 def test_an_assumed_digit_only_an_unexplained_step_eliminates_is_refused():
-    with pytest.raises(ValueError, match=r"entry 1.*r1c1.*4.*eliminate"):
+    with pytest.raises(ValueError, match=r"entry 1.*r1c2.*4.*eliminate"):
         guide_html.guide_page(
             TOY,
             make_record(*SUBSET_STEPS),
-            _guide(_key(1, 3, explains=[2], supposition=_suppose())),
+            _guide(
+                _key(
+                    1,
+                    3,
+                    explains=[1],
+                    supposition=_suppose(assume=("r1c2", 4), forces=()),
+                )
+            ),
         )
 
 
