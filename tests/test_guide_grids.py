@@ -17,6 +17,7 @@ from guide_helpers import (
     RECORD,
     RULES,
     SIX,
+    TOY,
     fill_entry,
     grid_cells,
     guide_file,
@@ -320,3 +321,42 @@ def test_with_every_image_present_the_page_embeds_each_once(tmp_path):
     for data in pictures.values():
         assert page.count(base64.b64encode(data).decode()) == 1
     assert page.count("data:image/png;base64,") == len(pictures)
+
+
+# two skyscrapers whose clue cells, r3c0 and r0c4, sit beside the grid (#170)
+OUTSIDE_RULES = TOY | {
+    "clues": [
+        *TOY["clues"],
+        {
+            "id": "sky-row",
+            "rule": "skyscraper",
+            "cells": [[2, -1], [2, 0], [2, 1], [2, 2], [2, 3]],
+            "values": [],
+        },
+        {
+            "id": "sky-column",
+            "rule": "skyscraper",
+            "cells": [[-1, 3], [0, 3], [1, 3], [2, 3], [3, 3]],
+            "values": [],
+        },
+    ]
+}
+
+
+def _outside_before_after(step):
+    guide = guide_file(key_entry(1, 1, explains=[1]))
+    return guide_grids.requests(OUTSIDE_RULES, make_record(step), guide)[1:]
+
+
+def test_an_outside_cell_that_is_solved_shows_its_digit_and_colours():
+    before, after = _outside_before_after(make_step(["sky-row"], (2, -1), [1]))
+
+    assert grid_cells(before)["r3c0"] == {"cd": [1, 2, 3, 4], "co": "q"}
+    assert grid_cells(after)["r3c0"] == {"vl": 1, "co": "8"}
+
+
+def test_an_outside_cell_that_is_narrowed_shows_centre_marks_above_the_grid():
+    before, after = _outside_before_after(make_step(["sky-column"], (-1, 3), [3, 4]))
+
+    assert grid_cells(after)["r0c4"] == {"cd": [3, 4], "co": "8"}
+    assert grid_cells(before)["r0c4"]["co"] == "q"
