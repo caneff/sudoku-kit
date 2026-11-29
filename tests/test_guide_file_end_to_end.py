@@ -17,7 +17,7 @@ the skill's Diagonal Dots render for both.
 import json
 import re
 
-from guide_helpers import cell_name
+from guide_helpers import cell_name, guided
 
 from sudoku_kit import deduction_lines, step_search
 from sudoku_kit.solve_guide import main
@@ -113,6 +113,13 @@ def _run(tmp_path, *extra):
     return main([str(board), str(tmp_path / "out"), *extra])
 
 
+def _guided(tmp_path, guide):
+    board = tmp_path / "board.json"
+    board.write_text(json.dumps(BOARD))
+    argv = [str(board), str(tmp_path / "out"), "--guide", str(guide)]
+    return guided(main, argv, tmp_path / "grids")
+
+
 def test_the_command_draws_a_guide_file_built_from_its_own_step_record(
     tmp_path, capsys
 ):
@@ -125,7 +132,7 @@ def test_the_command_draws_a_guide_file_built_from_its_own_step_record(
     record = json.loads((out / "steps.json").read_text())
     guide = tmp_path / "guide.json"
     guide.write_text(json.dumps(_guide_for(record)))
-    assert _run(tmp_path, "--guide", str(guide)) == 0
+    assert _guided(tmp_path, guide) == 0
     page = (out / "guide.html").read_text()
 
     top = page.index('<section class="key"')
@@ -141,17 +148,17 @@ def test_the_command_draws_a_guide_file_built_from_its_own_step_record(
     assert "r1c123 lose 4, from row 1." in lines
     assert not [line for line in lines for clue in CLUE_IDS if clue in line]
     assert "Also in this stretch" in page
-    assert page.count('data-supposition="1"') == 1
+    assert page.count("data:image/png;base64,") == 1 + 2 * 2
     assert "@page { size: A4; margin: 15mm; }" in page
 
     skipping = _guide_for(record)
     skipping["entries"][-1]["first"] += 1
     guide.write_text(json.dumps(skipping))
-    assert _run(tmp_path, "--guide", str(guide)) == 2
+    assert _guided(tmp_path, guide) == 2
     assert not (out / "guide.html").exists()
 
     guide.write_text(json.dumps(_guide_for(record)))
-    assert _run(tmp_path, "--guide", str(guide)) == 0
+    assert _guided(tmp_path, guide) == 0
     assert _run(tmp_path) == 0
     assert not (out / "guide.html").exists()
 
@@ -171,7 +178,7 @@ def test_the_command_refuses_an_early_removal_that_does_not_hold(tmp_path, capsy
         early["entries"][1]["early_removals"] = [{"cell": "r2c3", "digits": [digit]}]
         guide.write_text(json.dumps(early))
         capsys.readouterr()
-        assert _run(tmp_path, "--guide", str(guide)) == 2
+        assert _guided(tmp_path, guide) == 2
         assert re.search(cause, capsys.readouterr().err)
         assert not (out / "guide.html").exists()
 

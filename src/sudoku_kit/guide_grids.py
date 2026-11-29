@@ -33,7 +33,7 @@ import hashlib
 import json
 
 from sudoku_kit import guide_file, rules_file
-from sudoku_kit.guide_html import _claim_marks, _eliminations, _less
+from sudoku_kit.guide_state import claim_marks, eliminations, less
 
 USED_COLOUR = "q"
 CHANGED_COLOUR = "8"
@@ -77,8 +77,8 @@ def _idea(rules, registry, entry, held, record, early):
     used = {c for step in steps for name in step["named"] for c in registry[name].cells}
     changed = set(added)
     for step in steps:
-        changed |= _claim_marks(step["claim"])[0]
-    removed = _eliminations(record, held, explained)
+        changed |= claim_marks(step["claim"])[0]
+    removed = eliminations(record, held, explained)
     start = held[first]
     after = {
         cell: digits - removed.get(cell, set()) - added.get(cell, set())
@@ -104,13 +104,13 @@ def requests(rules, record, guide):
         if entry["type"] != "key":
             continue
         held = {
-            i: _less(before[i], early) for i in range(entry["first"], entry["last"] + 2)
+            i: less(before[i], early) for i in range(entry["first"], entry["last"] + 2)
         }
         first, second, added = _idea(rules, registry, entry, held, record, early)
         out += [first, second]
         for cell, digits in added.items():
             early[cell] = early.get(cell, set()) | digits
     if record.get("stuck"):
-        stuck = _less(guide_file.stuck_candidates(record["stuck"]), early)
+        stuck = less(guide_file.stuck_candidates(record["stuck"]), early)
         out.append(_grid(rules, stuck))
     return out
