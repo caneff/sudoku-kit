@@ -66,10 +66,11 @@ _Avoid_: Smallest set, minimum set, core
 
 **Solve guide**:
 A short document for a stuck solver showing the key ideas of one puzzle, the
-break-in first, each drawn on its own grid, with the fill between them summed
-up in one sentence per stretch. The `/solve-guide` skill writes its words as a
-guide file; the library checks that file against the step record and draws
-the page.
+break-in first, each drawn as a before and an after grid, with the fill
+between them summed up in one sentence per stretch. The `/solve-guide` skill
+writes its words as a guide file; the library checks that file against the
+step record, says what each grid shows, and builds the page from the grids
+SudokuPad draws.
 _Avoid_: Walkthrough, solution, write-up
 
 **Guide file**:
@@ -88,14 +89,16 @@ _Avoid_: Move
 
 **Key idea**:
 A run of consecutive steps the skill chooses as one move a solver would name,
-with its heading and paragraphs, drawn on its own numbered grid. The library
-numbers key ideas 1..N with no gaps; the skill may flag one as the break-in.
+with its heading and paragraphs, drawn as a numbered card of two grids: before
+its move and after it. The run opens with an explained step; its unexplained
+steps after the move change no grid. The library numbers key ideas 1..N with
+no gaps; the skill may flag one as the break-in.
 _Avoid_: Key step, main step
 
 **Supposition**:
-A key idea's argument "suppose this cell were X", drawn as a second grid
-beside the idea's own: the assumed digit, the digits it forces in order and
-the cells where it clashes. The assumed digit is one the idea's steps
+A key idea's argument "suppose this cell were X", drawn as a third grid on a
+row of its own under the idea's before and after: the assumed digit, the
+digits it forces in order and the cells where it clashes. The assumed digit is one the idea's steps
 eliminate; the guide file names it, and the library refuses one that does not
 fit the step record.
 _Avoid_: Contradiction, bifurcation, what-if
@@ -103,8 +106,8 @@ _Avoid_: Contradiction, bifurcation, what-if
 **Early removal**:
 A digit a key idea's words rule out of a cell before the step record does,
 named in the guide file. The library refuses one that is not a candidate there
-after the idea's steps, or that is the cell's solution digit; it strikes the
-digit on the idea's grid and leaves it off every later grid.
+after the idea's steps, or that is the cell's solution digit; the digit is
+gone from the idea's after grid and from every later grid.
 _Avoid_: Extra elimination, manual elimination
 
 **Fill**:

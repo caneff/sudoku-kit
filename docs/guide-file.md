@@ -37,14 +37,14 @@ A **key idea** entry:
   the library shows the break-in label on that entry.
 - `explains` (optional): a non-empty list of the step numbers in the run that
   the idea explains. The idea's before and after grids differ by only those
-  steps. The run's other steps, the routine ones, appear as a change in no
-  grid: their effect first shows in the next idea's before grid. They are
+  steps. The run's other steps, its unexplained steps, appear as a change in
+  no grid: their effect first shows in the next idea's before grid. They are
   listed under the idea in a collapsed "Also in this stretch", in lines
   as a fill's list writes them. Omitted, the idea explains its whole run.
-  The lowest explained step is the run's `first`: routine steps that come
-  before a key move belong to a fill entry ahead of the idea, so a key idea
-  never opens with routine steps. Routine steps after the explained ones may
-  stay in the run.
+  The lowest explained step is the run's `first`: steps that come before a
+  key move are fill and belong to a fill entry ahead of the idea, so a key
+  idea never opens with unexplained steps. Unexplained steps after the
+  explained ones may stay in the run.
 - `marks` (optional): extra marks drawn on both of the idea's grids, each an object
   with a `type` and cells named as `r<row>c<column>`:
   `{"type": "arrow", "from": "r1c1", "to": "r2c2"}`,
@@ -53,15 +53,16 @@ A **key idea** entry:
   `{"type": "highlight", "cell": "r1c1"}`. An arrow is a line with an
   arrowhead between the two cell centres, a circle an overlay with a red
   border, a label small grey text along the top edge of its cell (never
-  SudokuPad's digit blue), and a highlight colours its cell, over the move's
-  own shading.
+  SudokuPad's digit blue), and a highlight adds a colour to its cell beside
+  the move's own shading. A chain claim's arrows and an `either` claim's
+  circles among the explained steps are drawn the same way.
 - `supposition` (optional): the idea argues "suppose this cell were X". An
   object with `assume`, `forces` and `breaks`. `assume` is `{"cell": "r1c1",
   "digit": 4}`, a digit the idea's explained steps eliminate. `forces` is a
   list of `{"cell", "digit"}` in the order the assumption forces them (it may
   be empty). `breaks` is a non-empty list of the cells where the assumption
   clashes. The library draws a third grid on a row of its own under the
-  idea's before and after, with no pencil marks: the assumed digit entered in
+  idea's before and after, with no candidates: the assumed digit entered in
   a cell coloured `7`, each forced digit entered with its place in the order
   as a corner mark, and the clash cells coloured `2`. Every digit drawn must
   be among the candidates in its cell in the idea's before grid.
@@ -104,16 +105,19 @@ loudly rather than going missing from the page.
     removals remove. The cells those steps claim and the early removals touch
     are shaded.
   - A grid draws candidates as centre marks only in the cells the move uses or
-    changes. Every other cell shows its placed digit or stays blank.
+    changes. Every other cell shows its placed digit or stays blank, and an
+    outside cell (a clue cell beside the grid) is never drawn in.
   - A supposition's grid sits on its own row under before and after. It draws
     no candidates.
-  - Routine steps appear as a change in no grid. The routine steps after the
-    move, and any fill entries between the ideas, show up in the next idea's
-    before grid.
+  - Unexplained steps appear as a change in no grid. The unexplained steps
+    after the move, and any fill entries between the ideas, show up in the
+    next idea's before grid.
 - A fill stretch is its sentence over the list of step lines, collapsed
   behind a "Show all N steps" button.
 - The page opens with the title, the original image when given, the rules
-  text and the starting grid. A stuck record ends with the stuck-point grid.
+  text and the starting grid. A stuck record ends with the stuck-point grid,
+  centre marks in every unsolved cell it has narrowed; a cell still holding
+  every digit stays blank.
 
 ## Grid requests
 
@@ -128,19 +132,21 @@ puzzle's own and is not drawn. Cells come in row order, a cell's centre marks
 in ascending order, so equal states give equal actions. `cosmetics` is
 `{"lines": [...], "overlays": [...]}` in SudokuPad's puzzle field shapes,
 empty when the idea has no arrow, circle or label: cells are `[row, column]`
-from 0, a cell's centre at +0.5. `id` is a hash of the actions and the
-cosmetics together, so grids that differ only in their marks get different
-ids. Before grids shade used cells with solver colour `q` and after grids
-shade changed cells with `8`; a highlight mark's cell takes colour `5` on
-both. A supposition's grid enters the assumed digit with colour `7`, enters
+from 0, a cell's centre at +0.5. `id` is a hash of the actions, the
+cosmetics and the rules file together, so grids that differ only in their
+marks get different ids, and one puzzle's picture never stands in for
+another's. Before grids shade used cells with solver colour `q` and after
+grids shade changed cells with `8`; a highlight mark's cell adds colour `5`
+on both. A supposition's grid enters the assumed digit with colour `7`, enters
 each forced digit with its order as a corner mark (`pm:<n>`) and colours the
 clash cells `2`.
 `--grids` and `--guide` go together: either alone exits 2. A refused guide file
 removes the `grids.json` an earlier run left.
 
 The skill renders each request and saves the PNG as `<dir>/<id>.png`. The page
-is written only when every id has its PNG, each embedded as a data URI. While
-any is missing no page is written, an earlier `guide.html` is removed, and the
+is written only when every id has its PNG, each embedded as a data URI. A file
+that is not a whole PNG (empty, or cut short before its end chunk) counts as
+missing. While any is missing no page is written, an earlier `guide.html` is removed, and the
 command exits 6 listing the missing ids, so the skill renders those and runs it
 again.
 
@@ -159,8 +165,8 @@ an earlier run left is removed. The guide file:
 - skips, repeats or reorders a step, or reaches past the record's last step;
 - flags more than one break-in;
 - explains a step outside its own run, or repeats one, or gives an empty list;
-- has a key idea whose lowest explained step is not its `first`, so routine
-  steps open the idea. The message names the entry and the step;
+- has a key idea whose lowest explained step is not its `first`, so
+  unexplained steps open the idea. The message names the entry and the step;
 - has a mark of another type, a field the type does not take, or a cell
   outside the grid;
 - has a supposition that is not an object with `assume`, `forces` and

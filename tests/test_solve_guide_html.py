@@ -32,7 +32,14 @@ from guide_helpers import guide_file as _guide
 from guide_helpers import key_entry as _key
 from link_helpers import DIAMOND
 
-from sudoku_kit import clue_rules, guide_html, rules_file, step_search, sudokupad_import
+from sudoku_kit import (
+    clue_rules,
+    guide_grids,
+    guide_html,
+    rules_file,
+    step_search,
+    sudokupad_import,
+)
 from sudoku_kit.solve_guide import main
 
 FIXTURES = Path(__file__).parent / "solve_guide"
@@ -407,6 +414,19 @@ def test_outside_clue_cells_start_empty_on_every_grid(tmp_path):
     assert not page.find("text", "solved")
     assert len(page.find("rect", "cell")) == 16 + len(rules["solution_outside"])
 
+    (out / "steps.json").unlink()
+    main([str(SKYSCRAPER), str(out), "--max-steps", "1"])
+    record = json.loads((out / "steps.json").read_text())
+    guide = _guide(_key(1, len(record["steps"])))
+    selected = [
+        a[3:]
+        for r in guide_grids.requests(rules, record, guide)
+        for a in r["actions"]
+        if a.startswith("sl:")
+    ]
+    assert selected
+    assert all(re.fullmatch(r"r[1-4]c[1-4]", cell) for cell in selected)
+
 
 def test_the_command_line_writes_a_plain_render_beside_the_original(tmp_path):
     out = tmp_path / "out"
@@ -562,7 +582,7 @@ SUBSET_STEPS = [
 ]
 
 
-def test_routine_steps_after_an_ideas_first_explained_step_are_accepted():
+def test_unexplained_steps_after_an_ideas_first_explained_step_are_accepted():
     _toy(SUBSET_STEPS, _key(1, 3, explains=[1]))
 
 
@@ -592,7 +612,7 @@ def test_an_idea_with_no_list_explains_its_whole_run_and_lists_nothing_else():
         (_key(1, 3, explains=[]), r"entry 1.*explains.*empty"),
         (
             _key(1, 3, explains=[2, 3]),
-            r"entry 1.*key idea.*first explained step is 2.*routine steps.*fill",
+            r"entry 1.*key idea.*first explained step is 2.*are fill",
         ),
         (
             _key(1, 3, marks=[{"type": "circle", "cell": "r5c1"}]),
@@ -625,7 +645,7 @@ def test_an_idea_with_no_list_explains_its_whole_run_and_lists_nothing_else():
         "repeated",
         "not-a-list",
         "empty",
-        "routine-before-first-explained",
+        "fill-before-first-explained",
         "circle-outside",
         "arrow-outside",
         "unknown-type",

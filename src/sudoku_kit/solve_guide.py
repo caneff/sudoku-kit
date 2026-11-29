@@ -46,10 +46,11 @@ Exit codes:
 - 2: the input, the step record already there, a hint or the guide file
   cannot be read, imported or used, including SudokuPad's loader failing (no
   node, or no recording of its app), or the guide file's shape is wrong
-  whatever the record holds (`guide_file.parse`). Nothing is written. A guide
-  file that is well formed but does not cover the step record, or whose
-  supposition or early removals do not fit it, is refused after the search: every file but
-  `guide.html` is written. `--guide` without `--grids` is refused here too.
+  whatever the record holds (`guide_file.parse`), or `--guide` and `--grids`
+  are not given together (refused before anything is read). Nothing is
+  written. A guide file that is well formed but does not cover the step
+  record, or whose supposition or early removals do not fit it, is refused
+  after the search: every file but `guide.html` and `grids.json` is written.
 - 3: the search is stuck: no claim proved and no proof timed out.
 - 4: a hint was not proved.
 - 5: a time limit stopped it before a verdict: the uniqueness check timed out
@@ -57,7 +58,8 @@ Exit codes:
   proving the step record again timed out (nothing is written), or the search
   found no step but some proof timed out (`steps.json` holds the stuck point
   and the timeouts; a higher `--proof-limit` may go on).
-- 6: the guide is not built: `<dir>/<id>.png` is missing for some grid request.
+- 6: the guide is not built: `<dir>/<id>.png` is missing, or is not a whole
+  PNG (empty or cut short), for some grid request.
   The missing ids print one per line after `missing grid images:`, and
   `grids.json` holds their requests. Every other file is written, and the
   code outranks 3 when the search is also stuck.
@@ -210,37 +212,38 @@ def main(argv=None):
         )
         return code
     try:
-        grids = guide_grids.requests(rules, record, guide)
+        grids = guide_grids.grids(rules, record, guide)
     except ValueError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 2
+    requests = guide_grids.page_order(grids)
     args.grids.mkdir(parents=True, exist_ok=True)
-    _write(grids_path, grids)
+    _write(grids_path, requests)
     images = {
         r["id"]: (args.grids / f"{r['id']}.png").read_bytes()
-        for r in grids
+        for r in requests
         if (args.grids / f"{r['id']}.png").is_file()
     }
-    missing = list(dict.fromkeys(r["id"] for r in grids if r["id"] not in images))
+    missing = guide_grids.missing(requests, images)
     if missing:
         print("missing grid images:")
         for grid_id in missing:
             print(f"  {grid_id}")
         return 6
-    page_path.write_text(guide_html.guide_page(rules, record, guide, images, image))
+    page_path.write_text(guide_html.guide_page(rules, record, grids, images, image))
     return code
 
 
 def _guide(path, rules, stale):
     """The guide file at `path` as JSON parses it, refused before the search
     when it cannot be read or its shape is wrong whatever the step record
-    holds; a refusal removes the files of `stale` (None skipped), the
-    guide.html and grids.json an earlier run drew."""
+    holds; a refusal removes the files of `stale`, the guide.html and
+    grids.json an earlier run drew."""
     try:
         guide = rules_file.read_json(path)
         guide_file.parse(rules, guide)
     except ValueError as e:
-        for old in filter(None, stale):
+        for old in stale:
             old.unlink(missing_ok=True)
         raise ValueError(f"guide file {path}: {e}") from e
     return guide

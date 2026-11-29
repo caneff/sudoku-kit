@@ -182,8 +182,8 @@ def _explains(k, entry):
     if min(steps) != entry["first"]:
         raise ValueError(
             f"entry {k}, a key idea, starts at step {entry['first']} but its first "
-            f"explained step is {min(steps)}; the routine steps before it belong "
-            "to a fill entry ahead of it"
+            f"explained step is {min(steps)}; the steps before it are fill and "
+            "belong to a fill entry ahead of it"
         )
 
 
@@ -270,17 +270,6 @@ def states(rules, record):
     return before
 
 
-def stuck_candidates(stuck):
-    """{cell: digits} the record's `stuck` point ended with, outside cells
-    included."""
-    held = {
-        (r, c): set(digits)
-        for r, row in enumerate(stuck["candidates"])
-        for c, digits in enumerate(row)
-    }
-    return held | {tuple(o["cell"]): set(o["candidates"]) for o in stuck["outside"]}
-
-
 def _known_solution(rules, final):
     """{cell: digit} of the solution as far as it is known: the rules file's
     stored solution, else each cell `final`, the record's last candidates,
@@ -300,12 +289,17 @@ def _known_solution(rules, final):
     return known
 
 
+def explained(entry):
+    """The step numbers key idea `entry` explains: its `explains`, else its
+    whole run."""
+    return entry.get("explains") or list(range(entry["first"], entry["last"] + 1))
+
+
 def _check_supposition(record, before, held, key, entry):
     """Refuse, naming the cell and digit, a supposition whose assumed digit
     the idea's explained steps do not eliminate, or that draws a digit which
     is not a candidate in its cell in the idea's before grid `held`."""
     sup = entry["supposition"]
-    explained = entry.get("explains") or range(entry["first"], entry["last"] + 1)
     for cell, digit in [sup["assume"], *sup["forces"]]:
         if digit not in held[cell]:
             raise ValueError(
@@ -314,7 +308,7 @@ def _check_supposition(record, before, held, key, entry):
                 "there in the idea's before grid"
             )
     cell, digit = sup["assume"]
-    if digit not in eliminations(record, before, explained).get(cell, set()):
+    if digit not in eliminations(record, before, explained(entry)).get(cell, set()):
         raise ValueError(
             f"key idea {key}'s supposition assumes {digit} in "
             f"{rules_file.cell_name(cell)}, but the idea's explained steps do "
@@ -322,7 +316,7 @@ def _check_supposition(record, before, held, key, entry):
         )
 
 
-def _check_early_removals(rules, record, entries):
+def _check_against_states(rules, record, entries):
     """Refuse, naming the key idea, cell and digit, an early removal that is
     not a candidate after its idea's steps and the early removals before it,
     or that is the cell's solution digit; and a supposition that does not
@@ -359,7 +353,8 @@ def _check_early_removals(rules, record, entries):
 
 def check(rules, record, guide):
     """`parse`'s guide, also refused when it does not cover every step of
-    `record` exactly once, in order, or an early removal does not hold."""
+    `record` exactly once, in order, or an early removal or a supposition does
+    not hold."""
     guide = parse(rules, guide)
     entries, total = guide["entries"], len(record["steps"])
     covered = {}
@@ -385,5 +380,5 @@ def check(rules, record, guide):
                 f"entry {k} is out of order: steps {b['first']}-{b['last']} come "
                 f"after steps {a['first']}-{a['last']} of entry {k - 1}"
             )
-    _check_early_removals(rules, record, entries)
+    _check_against_states(rules, record, entries)
     return guide

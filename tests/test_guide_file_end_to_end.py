@@ -17,94 +17,10 @@ the skill's Diagonal Dots render for both.
 import json
 import re
 
-from guide_helpers import cell_name, guided
+from guide_helpers import BOARD, CLUE_IDS, guide_for, guided
 
-from sudoku_kit import deduction_lines, step_search
+from sudoku_kit import deduction_lines
 from sudoku_kit.solve_guide import main
-
-BOARD = {
-    "size": 4,
-    "title": "Invented dots",
-    "rules_text": "Normal 4x4 sudoku rules apply.\nWhite dots join consecutive digits.",
-    "regions": [
-        [[0, 0], [0, 1], [1, 0], [1, 1]],
-        [[0, 2], [0, 3], [1, 2], [1, 3]],
-        [[2, 0], [2, 1], [3, 0], [3, 1]],
-        [[2, 2], [2, 3], [3, 2], [3, 3]],
-    ],
-    "givens": [
-        {"cell": [1, 2], "digit": 1},
-        {"cell": [2, 3], "digit": 3},
-        {"cell": [3, 1], "digit": 3},
-        {"cell": [0, 3], "digit": 4},
-        {"cell": [3, 2], "digit": 2},
-    ],
-    "clues": [
-        {
-            "id": "white-top",
-            "rule": "difference",
-            "cells": [[0, 0], [0, 1]],
-            "values": [1],
-        },
-        {"id": "black-left", "rule": "ratio", "cells": [[2, 0], [3, 0]], "values": [2]},
-        {
-            "id": "white-mid",
-            "rule": "difference",
-            "cells": [[2, 2], [2, 3]],
-            "values": [1],
-        },
-    ],
-    "solution": [[1, 2, 3, 4], [3, 4, 1, 2], [2, 1, 4, 3], [4, 3, 2, 1]],
-}
-CLUE_IDS = {clue["id"] for clue in BOARD["clues"]}
-
-
-def _guide_for(record):
-    """A guide file for `record` as the skill would write one: fill up to the
-    first step naming a clue, a break-in idea there that explains only that
-    step and argues it by supposition, a second idea, then fill to the end."""
-    steps = record["steps"]
-    k = next(i for i, s in enumerate(steps, 1) if CLUE_IDS & set(s["named"]))
-    claim = steps[k - 1]["claim"]
-    state = step_search.State(BOARD)
-    for step in steps[: k - 1]:
-        state.apply(step_search.claim_from_json(step["claim"]))
-    assumed = min(state.candidates[tuple(claim["cell"])] - set(claim["digits"]))
-    cell = cell_name(claim["cell"])
-    return {
-        "version": 1,
-        "entries": [
-            {"type": "fill", "first": 1, "last": k - 1, "sentence": "Singles open it."},
-            {
-                "type": "key",
-                "first": k,
-                "last": k + 1,
-                "explains": [k],
-                "break_in": True,
-                "heading": "The black dot",
-                "paragraphs": ["The first paragraph.", "The second paragraph."],
-                "marks": [{"type": "highlight", "cell": cell}],
-                "supposition": {
-                    "assume": {"cell": cell, "digit": assumed},
-                    "forces": [],
-                    "breaks": [cell],
-                },
-            },
-            {
-                "type": "key",
-                "first": k + 2,
-                "last": k + 3,
-                "heading": "The next idea",
-                "paragraphs": ["Its paragraph."],
-            },
-            {
-                "type": "fill",
-                "first": k + 4,
-                "last": len(steps),
-                "sentence": "It ends.",
-            },
-        ],
-    }
 
 
 def _run(tmp_path, *extra):
@@ -131,7 +47,7 @@ def test_the_command_draws_a_guide_file_built_from_its_own_step_record(
 
     record = json.loads((out / "steps.json").read_text())
     guide = tmp_path / "guide.json"
-    guide.write_text(json.dumps(_guide_for(record)))
+    guide.write_text(json.dumps(guide_for(record)))
     assert _guided(tmp_path, guide) == 0
     page = (out / "guide.html").read_text()
 
@@ -152,13 +68,13 @@ def test_the_command_draws_a_guide_file_built_from_its_own_step_record(
     assert page.count("data:image/png;base64,") == 1 + 2 * 2 + 1
     assert "@page { size: A4; margin: 15mm; }" in page
 
-    skipping = _guide_for(record)
+    skipping = guide_for(record)
     skipping["entries"][-1]["first"] += 1
     guide.write_text(json.dumps(skipping))
     assert _guided(tmp_path, guide) == 2
     assert not (out / "guide.html").exists()
 
-    guide.write_text(json.dumps(_guide_for(record)))
+    guide.write_text(json.dumps(guide_for(record)))
     assert _guided(tmp_path, guide) == 0
     assert _run(tmp_path) == 0
     assert not (out / "guide.html").exists()
@@ -175,7 +91,7 @@ def test_the_command_refuses_an_early_removal_that_does_not_hold(tmp_path, capsy
         (1, r"key idea 1 \(entry 2\) removes 1 from r2c3 early.*solution digit"),
         (2, r"key idea 1 \(entry 2\) removes 2 from r2c3 early.*not a candidate"),
     ]:
-        early = _guide_for(record)
+        early = guide_for(record)
         early["entries"][1]["early_removals"] = [{"cell": "r2c3", "digits": [digit]}]
         guide.write_text(json.dumps(early))
         capsys.readouterr()

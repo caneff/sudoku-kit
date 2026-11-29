@@ -1,5 +1,7 @@
-"""What a step's claim touches, shared by the guide's grid requests
-(`guide_grids`) and the step words (`guide_html`)."""
+"""The guide's candidate bookkeeping, shared by its grid requests
+(`guide_grids`), its page (`guide_html`) and its checks (`guide_file`): what a
+step's claim touches, what a run of steps eliminates, a set of candidates less
+some digits, and the stuck point's candidates."""
 
 import itertools
 
@@ -34,3 +36,14 @@ def eliminations(record, before, numbers):
 def less(candidates, gone):
     """`candidates` without the digits of `gone`, both {cell: digits}."""
     return {cell: digits - gone.get(cell, set()) for cell, digits in candidates.items()}
+
+
+def stuck_candidates(stuck):
+    """{cell: digits} the record's `stuck` point ended with, outside cells
+    included."""
+    held = {
+        (r, c): set(digits)
+        for r, row in enumerate(stuck["candidates"])
+        for c, digits in enumerate(row)
+    }
+    return held | {tuple(o["cell"]): set(o["candidates"]) for o in stuck["outside"]}

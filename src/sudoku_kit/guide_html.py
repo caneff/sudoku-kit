@@ -10,7 +10,7 @@ its named constraints or of its claims). A step whose claim is a chain or an
 position. Grouping is computed from the record alone, so two runs over the
 same record group its steps the same way.
 
-`guide_page(rules, record, guide, images)` is the whole guide. The guide file,
+`guide_page(rules, record, grids, images)` is the whole guide. The guide file,
 version 1, is described in `docs/guide-file.md`: an ordered list of entries,
 each a key idea or a fill stretch over a run of steps, together covering every
 step of the record exactly once, in order. `guide_file.check` refuses one that
@@ -18,8 +18,9 @@ does not, or that is malformed, naming the problem. The page opens with the
 title, the original image once when given, the rules file's `rules_text` and
 the picture of the starting grid.
 
-SudokuPad draws every grid (spec #158): `guide_grids.requests` says what each
-grid shows, and `images` holds the PNG it drew for each, by the request's id.
+SudokuPad draws every grid (spec #158): `guide_grids.grids` checks the guide
+file and says what each grid shows, by its place on the page, and `images`
+holds the PNG SudokuPad drew for each, by the request's id.
 The page embeds each PNG as a data URI so it stays one file, and refuses to
 build while one is missing. The library's own SVG board (`render`) stays only
 for `plain_page`, the import check's side-by-side.
@@ -29,8 +30,8 @@ on the flagged one; every other word is the skill's. A key idea is one card,
 never split across a printed page: its before and after pictures side by
 side, then its supposition picture on a row of its own when it argues one,
 then its number badge, heading and paragraphs, so about 1 to 2 print
-per A4 page. A key idea's routine steps after its explained ones are listed
-in a collapsed "Also in this stretch".
+per A4 page. A key idea's unexplained steps, after its explained ones, are
+listed in a collapsed "Also in this stretch".
 
 A fill stretch is the skill's one sentence on a light panel over a list,
 collapsed behind a "Show all N steps" button, written here (#151). N counts
@@ -65,7 +66,7 @@ LINE_COLOURS = {
 }
 STYLE = """
 :root { --ink: #1e2430; --muted: #6a7280; --line: #b9bfc8; --box: #000;
-  --blue: #1d6ae5; --red: #d0342c; --changed: #fff1a8; --used: #eef3fb;
+  --blue: #1d6ae5; --red: #d0342c;
   --card: #f7f8fa; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { font-family: "Segoe UI", "Ubuntu Sans", Ubuntu, system-ui, Roboto, Arial, sans-serif;
@@ -612,23 +613,18 @@ def _picture(png, alt):
     return f'<img class="grid" src="data:image/png;base64,{data}" alt="{alt}">'
 
 
-def _supposition_words(sup):
-    cell, digit = sup["assume"]
-    return f"Suppose {rules_file.cell_name(cell)} were {digit}"
-
-
 def _key_section(entry, key, pictures, steps_also):
     """Key idea `key` as one card: its before and after pictures side by
     side, its supposition picture on a row of its own when it has one, then
     its number badge, the break-in label when flagged, its heading and its
-    paragraphs. `pictures` is the PNGs in request order."""
-    before, after, *suppose = pictures
+    paragraphs. `pictures` is {"before", "after"[, "suppose"]}: PNG bytes."""
     row = ""
-    if suppose:
-        words = _supposition_words(entry["supposition"])
+    if "suppose" in pictures:
+        cell, digit = entry["supposition"]["assume"]
+        words = f"Suppose {rules_file.cell_name(cell)} were {digit}"
         row = (
             '<div class="grids suppose">'
-            f"<figure>{_picture(suppose[0], html.escape(words))}"
+            f"<figure>{_picture(pictures['suppose'], html.escape(words))}"
             f"<figcaption>{html.escape(words)}</figcaption></figure></div>"
         )
     tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
@@ -636,9 +632,9 @@ def _key_section(entry, key, pictures, steps_also):
         f'<section class="key" data-key="{key}" '
         f'data-steps="{" ".join(map(str, range(entry["first"], entry["last"] + 1)))}">',
         '<div class="grids">'
-        f"<figure>{_picture(before, f'key idea {key}, before')}"
+        f"<figure>{_picture(pictures['before'], f'key idea {key}, before')}"
         "<figcaption>Before</figcaption></figure>"
-        f"<figure>{_picture(after, f'key idea {key}, after')}"
+        f"<figure>{_picture(pictures['after'], f'key idea {key}, after')}"
         f"<figcaption>After</figcaption></figure></div>{row}",
         f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
         f'<span class="kicker">Key idea {key}</span>{tag}</div>'
@@ -650,18 +646,16 @@ def _key_section(entry, key, pictures, steps_also):
     return "".join(parts)
 
 
-def guide_page(rules, record, guide, images, image=None):
-    """The solve guide `guide`, a guide file as JSON parses it, laid out for
-    `record`, the image once at the top when given. `images` is {grid id:
-    PNG bytes}, one for every request `guide_grids.requests` writes; the
-    page embeds each as a data URI, and a missing one is refused, naming its
-    id."""
-    requests = guide_grids.requests(rules, record, guide)
-    missing = [r["id"] for r in requests if r["id"] not in images]
+def guide_page(rules, record, grids, images, image=None):
+    """The solve guide `grids["guide"]` laid out for `record`, the image once
+    at the top when given. `grids` is `guide_grids.grids` for the guide file,
+    and `images` is {grid id: PNG bytes}, a whole PNG for every one of its
+    requests; the page embeds each as a data URI, and a missing one is
+    refused, naming its id."""
+    missing = guide_grids.missing(guide_grids.page_order(grids), images)
     if missing:
-        raise ValueError(f"no image for the grids {', '.join(dict.fromkeys(missing))}")
-    pictures = iter(images[r["id"]] for r in requests)
-    guide = guide_file.check(rules, record, guide)
+        raise ValueError(f"no image for the grids {', '.join(missing)}")
+    guide, ideas = grids["guide"], iter(grids["ideas"])
     before = states(rules, record)
     body = [
         '<header class="intro"><div class="introtext">'
@@ -673,7 +667,7 @@ def guide_page(rules, record, guide, images, image=None):
     if rules.get("rules_text"):
         body.append(f'<p class="rules">{html.escape(rules["rules_text"])}</p>')
     body.append("</div>")
-    body.append(_picture(next(pictures), "the starting grid"))
+    body.append(_picture(images[grids["start"]["id"]], "the starting grid"))
     body.append("</header>")
     keys = 0
     for entry in guide["entries"]:
@@ -682,7 +676,7 @@ def guide_page(rules, record, guide, images, image=None):
             continue
         keys += 1
         numbers = range(entry["first"], entry["last"] + 1)
-        explained = entry.get("explains") or list(numbers)
+        explained = guide_file.explained(entry)
         also = [i for i in numbers if i not in explained]
         details = (
             '<details class="also"><summary>Also in this stretch</summary>'
@@ -690,8 +684,7 @@ def guide_page(rules, record, guide, images, image=None):
             if also
             else ""
         )
-        count = 3 if "supposition" in entry else 2
-        shown = [next(pictures) for _ in range(count)]
+        shown = {place: images[r["id"]] for place, r in next(ideas).items()}
         body.append(_key_section(entry, keys, shown, details))
     if record.get("stuck"):
         why = (
@@ -702,6 +695,6 @@ def guide_page(rules, record, guide, images, image=None):
         body.append(
             f'<section class="stuck"><p>The search is stuck here: {why}. '
             "These are the candidates left.</p>"
-            f"{_picture(next(pictures), 'the stuck point')}</section>"
+            f"{_picture(images[grids['stuck']['id']], 'the stuck point')}</section>"
         )
     return _page("Solve guide", "".join(body))

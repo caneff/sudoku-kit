@@ -2,7 +2,7 @@
 to end at the command line.
 
 One invented board, its step record from the search, and a guide file with a
-fill, a key idea with a routine step after its move, an early removal, every
+fill, a key idea with an unexplained step after its move, an early removal, every
 mark type and a supposition, then a second key idea. The command is run the
 way the /solve-guide skill runs it: once for `grids.json` and the missing ids,
 then again once a made-up PNG exists for every request.
@@ -19,8 +19,7 @@ import base64
 import json
 import re
 
-from guide_helpers import png
-from test_guide_file_end_to_end import BOARD, _guide_for
+from guide_helpers import BOARD, guide_for, png
 
 from sudoku_kit.solve_guide import main
 
@@ -40,9 +39,9 @@ def _cells(actions):
 
 
 def _guide(record):
-    guide = _guide_for(record)
+    guide = guide_for(record)
     idea = guide["entries"][1]
-    # the black dot r3c1-r4c1 is step 9; step 10 (r3c2 is 1) is routine
+    # the black dot r3c1-r4c1 is step 9; step 10 (r3c2 is 1) is unexplained
     assert (idea["first"], idea["last"], idea["explains"]) == (9, 10, [9])
     idea["marks"] += [
         {"type": "arrow", "from": "r1c1", "to": "r2c2"},
@@ -99,7 +98,7 @@ def test_a_guide_is_built_from_sudokupad_grids_before_and_after(tmp_path, capsys
     # a highlight colours its cell
     assert "co:5" in before1["r3c1"]
 
-    # the routine step after the move is out of after(1), in before(2)
+    # the unexplained step after the move is out of after(1), in before(2)
     assert "r3c2" not in after1
     assert before2["r3c2"][0] == "vl:1"
 
@@ -147,11 +146,11 @@ def test_a_guide_is_built_from_sudokupad_grids_before_and_after(tmp_path, capsys
     assert not (out / "guide.html").exists()
 
 
-def test_a_key_idea_opening_with_routine_steps_is_refused(tmp_path, capsys):
+def test_a_key_idea_opening_with_unexplained_steps_is_refused(tmp_path, capsys):
     board, out = tmp_path / "board.json", tmp_path / "out"
     board.write_text(json.dumps(BOARD))
     assert main([str(board), str(out)]) == 0
-    guide = _guide_for(json.loads((out / "steps.json").read_text()))
+    guide = guide_for(json.loads((out / "steps.json").read_text()))
     first, second = guide["entries"][1], guide["entries"][2]
     first["last"], second["first"] = 9, 10
     second["explains"] = [11, 12]
