@@ -1,5 +1,5 @@
-"""Spec #158's closing check, end to end at the command line: a guide whose
-grids SudokuPad draws, as before and after per key idea.
+"""A guide whose grids SudokuPad draws, as before and after per key idea, end
+to end at the command line.
 
 One invented board, its step record from the search, and a guide file with a
 fill, a key idea with a routine step after its move, an early removal, every
