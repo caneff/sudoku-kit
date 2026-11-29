@@ -8,6 +8,7 @@ Blind to: SudokuPad itself. Nothing here renders an action, so whether
 suite and a run by hand.
 """
 
+import base64
 import json
 
 from guide_helpers import (
@@ -18,6 +19,7 @@ from guide_helpers import (
     key_entry,
     make_record,
     make_step,
+    png,
 )
 from test_guide_file_end_to_end import BOARD
 
@@ -245,7 +247,7 @@ def test_the_command_writes_grids_json(tmp_path):
     record, guide = _whole_run_guide(tmp_path)
     grids = tmp_path / "grids"
 
-    assert _command(tmp_path, "--guide", str(guide), "--grids", str(grids)) == 0
+    assert _command(tmp_path, "--guide", str(guide), "--grids", str(grids)) == 6
 
     written = json.loads((grids / "grids.json").read_text())
     checked = guide_file_module.check(BOARD, record, json.loads(guide.read_text()))
@@ -258,7 +260,7 @@ def test_grids_without_a_guide_is_refused_and_a_refused_guide_removes_grids_json
 ):
     _, guide = _whole_run_guide(tmp_path)
     grids = tmp_path / "grids"
-    assert _command(tmp_path, "--guide", str(guide), "--grids", str(grids)) == 0
+    assert _command(tmp_path, "--guide", str(guide), "--grids", str(grids)) == 6
     capsys.readouterr()
 
     assert _command(tmp_path, "--grids", str(grids)) == 2
@@ -268,3 +270,65 @@ def test_grids_without_a_guide_is_refused_and_a_refused_guide_removes_grids_json
     guide.write_text(json.dumps({"version": 2, "entries": []}))
     assert _command(tmp_path, "--guide", str(guide), "--grids", str(grids)) == 2
     assert not (grids / "grids.json").exists()
+
+
+def _requests_written(grids):
+    return json.loads((grids / "grids.json").read_text())
+
+
+def test_a_guide_without_grids_is_refused(tmp_path, capsys):
+    _, guide = _whole_run_guide(tmp_path)
+
+    assert _command(tmp_path, "--guide", str(guide)) == 2
+    assert "--guide and --grids go together" in capsys.readouterr().err
+    assert not (tmp_path / "out" / "guide.html").exists()
+
+
+def test_missing_images_exit_6_listing_exactly_the_missing_ids(tmp_path, capsys):
+    _, guide = _whole_run_guide(tmp_path)
+    grids = tmp_path / "grids"
+    flags = ("--guide", str(guide), "--grids", str(grids))
+    assert _command(tmp_path, *flags) == 6
+    ids = [r["id"] for r in _requests_written(grids)]
+    (grids / f"{ids[0]}.png").write_bytes(png(1))
+    capsys.readouterr()
+
+    assert _command(tmp_path, *flags) == 6
+
+    listed = capsys.readouterr().out.split("missing grid images:")[1].split()
+    assert listed == ids[1:]
+    assert not (tmp_path / "out" / "guide.html").exists()
+
+
+def test_an_earlier_page_is_removed_while_an_image_is_missing(tmp_path):
+    _, guide = _whole_run_guide(tmp_path)
+    grids = tmp_path / "grids"
+    flags = ("--guide", str(guide), "--grids", str(grids))
+    assert _command(tmp_path, *flags) == 6
+    for k, request in enumerate(_requests_written(grids)):
+        (grids / f"{request['id']}.png").write_bytes(png(k))
+    assert _command(tmp_path, *flags) == 0
+    assert (tmp_path / "out" / "guide.html").exists()
+
+    (grids / f"{_requests_written(grids)[0]['id']}.png").unlink()
+
+    assert _command(tmp_path, *flags) == 6
+    assert not (tmp_path / "out" / "guide.html").exists()
+
+
+def test_with_every_image_present_the_page_embeds_each_once(tmp_path):
+    _, guide = _whole_run_guide(tmp_path)
+    grids = tmp_path / "grids"
+    flags = ("--guide", str(guide), "--grids", str(grids))
+    assert _command(tmp_path, *flags) == 6
+    pictures = {}
+    for k, request in enumerate(_requests_written(grids)):
+        pictures[request["id"]] = png(k * 40)
+        (grids / f"{request['id']}.png").write_bytes(pictures[request["id"]])
+
+    assert _command(tmp_path, *flags) == 0
+
+    page = (tmp_path / "out" / "guide.html").read_text()
+    for data in pictures.values():
+        assert page.count(base64.b64encode(data).decode()) == 1
+    assert page.count("data:image/png;base64,") == len(pictures)

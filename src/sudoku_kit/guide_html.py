@@ -10,29 +10,26 @@ its named constraints or of its claims). A step whose claim is a chain or an
 position. Grouping is computed from the record alone, so two runs over the
 same record group its steps the same way.
 
-`guide_page(rules, record, guide)` is the whole guide. The guide file, version
-1, is described in `docs/guide-file.md`: an ordered list of entries, each a
-key idea or a fill stretch over a run of steps, together covering every step
-of the record exactly once, in order. `guide_file.check` refuses one that does
-not, or that is malformed, naming the problem. The page opens
-with the title, the original image once when given, the rules file's
-`rules_text` and the plain grid of the starting position.
+`guide_page(rules, record, guide, images)` is the whole guide. The guide file,
+version 1, is described in `docs/guide-file.md`: an ordered list of entries,
+each a key idea or a fill stretch over a run of steps, together covering every
+step of the record exactly once, in order. `guide_file.check` refuses one that
+does not, or that is malformed, naming the problem. The page opens with the
+title, the original image once when given, the rules file's `rules_text` and
+the picture of the starting grid.
+
+SudokuPad draws every grid (spec #158): `guide_grids.requests` says what each
+grid shows, and `images` holds the PNG it drew for each, by the request's id.
+The page embeds each PNG as a data URI so it stays one file, and refuses to
+build while one is missing. The library's own SVG board (`render`) stays only
+for `plain_page`, the import check's side-by-side.
 
 The library numbers key ideas 1..N in file order and shows the break-in label
 on the flagged one; every other word is the skill's. A key idea is one card,
-never split across a printed page: its grid about 16rem wide on top, then its
-number badge, heading and paragraphs, so about 1 to 2 print per A4 page. The
-grids follow SudokuPad's look: light cell lines, dark region lines, a heavy
-border, blue pencil marks and placed digits, black givens, each digit's pencil
-mark in its own fixed spot in the cell. Its grid draws
-its starting candidates (those before its first step, less what the run's
-steps it does not explain remove) only in the cells its explained steps use
-or change, with the digits they remove drawn grey under a red slash; every
-other cell shows its
-placed digit or stays blank. Cells of the constraints its steps name are
-tinted `used` and the cells they change `changed` (yellow). A chain claim is
-drawn as
-arrows along the chain, and an `either` claim circles each pattern's cells.
+never split across a printed page: its before and after pictures side by
+side, then its number badge, heading and paragraphs, so about 1 to 2 print
+per A4 page. A key idea's routine steps after its explained ones are listed
+in a collapsed "Also in this stretch".
 
 A fill stretch is the skill's one sentence on a light panel over a list,
 collapsed behind a "Show all N steps" button, written here (#151). N counts
@@ -43,33 +40,18 @@ lines of single houses that each remove the digit of one solved cell in all
 those houses become one line naming that cell first ("The 4 in r2c2: r2c134,
 r134c2 and r1c1 lose 4."). Constraints are in words (`constraint_words`), a region as a
 box, never a clue id. In print the collapsed lists are hidden: they do nothing
-on paper. A stuck record ends the guide with the grid and candidates at the
-stuck point.
-
-A key idea may carry a `supposition` (spec #127): "suppose this cell were X".
-It draws as a second grid beside the idea's own (`render_supposition`) with no
-pencil marks: the givens, the assumed digit and the forced digits each in
-their own colour, the forced ones numbered in order, and the clash cells
-circled. `guide_file` checks its shape;
-the page refuses one whose assumed digit the idea's explained steps do not
-eliminate, or that draws a digit which is not among the idea's starting
-candidates in its cell.
-
-A key idea may carry `early_removals` (#147): digits its words rule out
-before the record does, which `guide_file.check` checks against the record.
-The idea's grid strikes them and marks their cells; every later grid starts
-without them. A label mark keeps clear of every pencil mark, and is refused
-when there is no room for it (`_label_spot`).
+on paper. A stuck record ends the guide with the picture of the stuck point.
 
 `render(rules)` is the plain grid, givens and clues only; `plain_page` puts it
 beside the original image for the import comparison.
 """
 
+import base64
 import html
-import itertools
 
-from sudoku_kit import guide_file, rules_file
+from sudoku_kit import guide_file, guide_grids, rules_file
 from sudoku_kit.guide_file import join_words, plural, states
+from sudoku_kit.guide_state import claim_marks
 
 CELL = 48
 LABEL_CHAR = 7.2  # a label letter's width at 12px bold, about 0.6em
@@ -98,8 +80,9 @@ header.intro .introtext { flex: 1; }
 h1 { font-size: 22pt; font-weight: 700; margin: 0.1rem 0 0.7rem; line-height: 1.15;
   letter-spacing: -0.01em; }
 .rules { white-space: pre-line; color: #3a4250; margin: 0; }
-header.intro svg.grid { width: 14rem; flex: none; }
+header.intro img.grid { width: 14rem; flex: none; }
 svg.grid { width: 24rem; height: auto; display: block; }
+img.grid { height: auto; display: block; }
 section.key { margin: 0.8rem 0; padding: 1.1rem 1.2rem; background: #fff;
   border: 1px solid #e3e6eb; border-radius: 12px;
   box-shadow: 0 1px 2px rgba(20,30,50,0.06), 0 2px 8px rgba(20,30,50,0.05);
@@ -108,7 +91,7 @@ section.key { margin: 0.8rem 0; padding: 1.1rem 1.2rem; background: #fff;
 figure { margin: 0; }
 figcaption { font-size: 8pt; font-weight: 600; color: var(--muted);
   text-align: center; margin-top: 0.35rem; }
-section.key svg.grid { width: 16rem; }
+section.key img.grid { width: 16rem; }
 .eyebrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
 .num { display: inline-flex; min-width: 1.45rem; height: 1.45rem; border-radius: 7px;
   background: var(--blue); color: #fff; align-items: center; justify-content: center;
@@ -135,23 +118,11 @@ details ul { font-size: 9pt; color: #3a4250; padding-left: 1.1rem; margin: 0.4re
 img.original { max-width: 24rem; }
 .sidebyside { display: flex; gap: 2rem; align-items: flex-start; }
 .cell { fill: #fff; stroke: var(--line); stroke-width: 1; }
-.cell.used { fill: var(--used); }
-.cell.changed { fill: var(--changed); }
-.cell.highlight { fill: #dff3df; }
 .edge { stroke: var(--box); stroke-width: 2.6; }
 .border { fill: none; stroke: var(--box); stroke-width: 4; }
 .dot { stroke: #000; }
 text { font-family: "Segoe UI", "Ubuntu Sans", Ubuntu, Roboto, Arial, sans-serif; }
-.label { font-size: 12px; font-weight: bold; fill: var(--red); }
 .given { font-size: 30px; fill: #000; }
-.solved { font-size: 30px; fill: var(--blue); }
-.cand { font-size: 12.5px; fill: var(--blue); }
-.cand.struck { fill: #a9b0bb; }
-.slash { stroke: var(--red); stroke-width: 1.4; stroke-linecap: round; }
-.solved.assumed { fill: var(--red); font-weight: 700; }
-.solved.forced { fill: var(--blue); font-weight: 600; }
-.order { paint-order: stroke; stroke: #fff; stroke-width: 2.5px; stroke-linejoin: round; font-size: 10.5px; font-weight: 700; fill: var(--red); }
-.arrow, .circle { stroke: var(--red); fill: none; stroke-width: 2.4; }
 @page { size: A4; margin: 15mm; }
 @media print {
   body { max-width: none; margin: 0; padding: 0; }
@@ -178,7 +149,7 @@ def deductions(rules, record):
             if key is not None:
                 open_groups[key] = group
         group["steps"].append(number)
-        changed, _ = _claim_marks(claim)
+        changed, _ = claim_marks(claim)
         group["cells"] |= changed
         for name in step["named"]:
             group["cells"].update(registry[name].cells)
@@ -222,25 +193,11 @@ class Grid:
         return self.x(cell[1]) + CELL / 2, self.y(cell[0]) + CELL / 2
 
 
-def _cell_class(cell, used, changed, lit=()):
-    classes = ["cell"]
-    if cell in used:
-        classes.append("used")
-    if cell in changed:
-        classes.append("changed")
-    if cell in lit:
-        classes.append("highlight")
-    return " ".join(classes)
-
-
-def _text(x, y, cls, text, width=None, **data):
-    """A centred text; `width` squeezes it to exactly that many units."""
-    attrs = "".join(f' data-{k}="{html.escape(str(v))}"' for k, v in data.items())
-    if width is not None:
-        attrs = f' textLength="{width:.1f}" lengthAdjust="spacingAndGlyphs"' + attrs
+def _text(x, y, cls, text):
+    """A centred text."""
     return (
-        f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}" text-anchor="middle"'
-        f"{attrs}>{html.escape(str(text))}</text>"
+        f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}" text-anchor="middle">'
+        f"{html.escape(str(text))}</text>"
     )
 
 
@@ -291,204 +248,31 @@ def _clue(grid, clue):
     return f'<polyline class="line" points="{points}" fill="none" stroke="#888"/>'
 
 
-def _empty_runs(drawn, bands):
-    """(length, band, first column) of each run of a cell's pencil-mark spots
-    in `bands` that draw no digit of `drawn`."""
-    runs = []
-    for band in bands:
-        empty = [col for col in range(3) if band * 3 + col + 1 not in drawn]
-        for _, run in itertools.groupby(enumerate(empty), lambda p: p[1] - p[0]):
-            columns = [col for _, col in run]
-            runs.append((len(columns), band, columns[0]))
-    return runs
-
-
-def _label_spot(grid, cell, text, drawn):
-    """(x, baseline y, width or None) of a label in `cell` that keeps clear of
-    every pencil mark, `drawn` being {cell: digits whose pencil marks it
-    draws}. With none in the cell, the label sits along the cell's foot.
-    Otherwise it takes the widest run of empty pencil-mark spots in one row
-    of them, the lowest such row on a tie, squeezed to fit; with no spot
-    empty, the widest run in the top row of spots of the cell below, else the
-    bottom row of the cell above. A label with no room in any of them is
-    refused, naming its cell."""
-    x, y = grid.centre(cell)
-    if not drawn.get(cell):
-        return x, y + CELL / 2 - 4, None
-    bands = _bands(grid)
-    places = [(cell, range(bands))]
-    if cell[0] < grid.top + grid.rows - 1:
-        places.append(((cell[0] + 1, cell[1]), [0]))
-    if cell[0] > grid.top:
-        places.append(((cell[0] - 1, cell[1]), [bands - 1]))
-    slot = (CELL - 10) / 3
-    for spot_cell, spot_bands in places:
-        runs = _empty_runs(drawn.get(spot_cell, set()), spot_bands)
-        if runs:
-            length, band, start = max(runs)
-            left = grid.x(spot_cell[1]) + 5 + slot * start
-            _, baseline = _spot(grid, spot_cell, band * 3 + 1)
-            width = min(LABEL_CHAR * len(text), slot * length - 2)
-            return left + slot * length / 2, baseline, width
-    raise ValueError(
-        f"the label {text!r} in {rules_file.cell_name(cell)} has no room clear "
-        "of the pencil marks in its cell and the cells above and below it; "
-        "put it in another cell"
-    )
-
-
-def _annotation(grid, note, prefix, drawn=None):
-    kind = note["type"]
-    if kind == "arrow":
-        (ax, ay), (bx, by) = grid.centre(note["from"]), grid.centre(note["to"])
-        return (
-            f'<line class="arrow" x1="{ax:.1f}" y1="{ay:.1f}" x2="{bx:.1f}" '
-            f'y2="{by:.1f}" marker-end="url(#{prefix}-head)" '
-            f'data-from="{rules_file.cell_name(note["from"])}" '
-            f'data-to="{rules_file.cell_name(note["to"])}"/>'
-        )
-    if kind == "circle":
-        x, y = grid.centre(note["cell"])
-        return (
-            f'<circle class="circle" cx="{x:.1f}" cy="{y:.1f}" r="{CELL / 2 - 9.5}" '
-            f'data-cell="{rules_file.cell_name(note["cell"])}"/>'
-        )
-    if kind == "label":
-        x, y, width = _label_spot(grid, note["cell"], note["text"], drawn or {})
-        return _text(
-            x, y, "label", note["text"], width, cell=rules_file.cell_name(note["cell"])
-        )
-    return ""  # a highlight is drawn as its cell's fill
-
-
-def _claim_marks(claim):
-    """(changed cells, marks: arrows along a chain, circles round an `either`)
-    the claim gives."""
-    if "cell" in claim:
-        return {tuple(claim["cell"])}, []
-    if "chain" in claim:
-        cells = [tuple(c) for c in claim["chain"]]
-        arrows = [
-            {"type": "arrow", "from": a, "to": b} for a, b in itertools.pairwise(cells)
-        ]
-        return set(cells), arrows
-    cells = {tuple(c) for pattern in claim["either"] for c, _ in pattern}
-    return cells, [{"type": "circle", "cell": c} for c in sorted(cells)]
-
-
-def _frame(grid, prefix, data="", used=(), changed=(), lit=()):
-    """The opening of a grid's SVG: its cells, house edges and clues."""
+def render(rules):
+    """The plain board as an SVG string: its cells, house edges, clues and
+    givens, for the import check's side-by-side (`plain_page`). A guide page
+    never uses it: SudokuPad draws those grids (`guide_grids`)."""
+    grid = Grid(rules)
     out = [
         f'<svg class="grid" xmlns="http://www.w3.org/2000/svg" '
-        f'viewBox="0 0 {grid.columns * CELL} {grid.rows * CELL}"{data}>',
-        f'<defs><marker id="{prefix}-head" markerWidth="8" markerHeight="8" refX="6" '
-        'refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#c22"/></marker></defs>',
+        f'viewBox="0 0 {grid.columns * CELL} {grid.rows * CELL}">'
     ]
     out.extend(
-        f'<rect class="{_cell_class(cell, used, changed, lit)}" '
-        f'x="{grid.x(cell[1])}" y="{grid.y(cell[0])}" width="{CELL}" '
-        f'height="{CELL}" data-cell="{rules_file.cell_name(cell)}"/>'
-        for cell in rules_file.cells(grid.rules)
+        f'<rect class="cell" x="{grid.x(cell[1])}" y="{grid.y(cell[0])}" '
+        f'width="{CELL}" height="{CELL}" data-cell="{rules_file.cell_name(cell)}"/>'
+        for cell in rules_file.cells(rules)
     )
     out.extend(_house_edges(grid))
     out.append(
         f'<rect class="border" x="0" y="0" width="{grid.columns * CELL}" '
         f'height="{grid.rows * CELL}"/>'
     )
-    out.extend(_clue(grid, clue) for clue in grid.rules["clues"])
-    return out
-
-
-def render(rules, candidates=None, idea=None, prefix="g"):
-    """One grid as an SVG string. `candidates` ({cell: digits}) draws each
-    cell's digits; without it only givens show. `idea`, a key idea (its `key`
-    number, the `named` constraints and `claims` of its steps, `removed`,
-    {cell: digits}, the cells of its `early` removals, and its guide file
-    `marks`), marks its cells, draws candidates only in them and strikes out
-    what it removes."""
-    grid = Grid(rules)
-    removed, marked, notes = {}, None, []
-    if idea is None:
-        out = _frame(grid, prefix)
-    else:
-        registry = rules_file.registry(rules)
-        used, changed = set(), set()
-        for name in idea["named"]:
-            used.update(registry[name].cells)
-        for claim in idea["claims"]:
-            cells, marks = _claim_marks(claim)
-            changed |= cells
-            notes += marks
-        changed |= set(idea["early"])
-        notes += idea["marks"]
-        lit = {m["cell"] for m in notes if m["type"] == "highlight"}
-        out = _frame(grid, prefix, f' data-key="{idea["key"]}"', used, changed, lit)
-        removed, marked = idea["removed"], used | changed
-    drawn = {}
-    for cell in rules_file.cells(rules):
-        gone = removed.get(cell, set())
-        drawn[cell] = _drawn(grid, cell, candidates, gone, marked)
-        out.extend(_digits(grid, cell, candidates, gone, marked=marked))
-    out.extend(_annotation(grid, note, prefix, drawn) for note in notes)
-    out.append("</svg>")
-    return "".join(out)
-
-
-def render_supposition(rules, suppose, key, prefix):
-    """Key idea `key`'s supposition as its own grid, `suppose` being
-    `assume`: (cell, digit), `forces`: [(cell, digit)] and `breaks`: [cell].
-    It draws no pencil marks: only the givens, the assumed digit and the
-    forced digits, each in its own colour and the forced ones numbered in
-    order, with the cells it names tinted and the clash circled."""
-    grid = Grid(rules)
-    marked = {
-        suppose["assume"][0],
-        *(c for c, _ in suppose["forces"]),
-        *suppose["breaks"],
-    }
-    cell, digit = suppose["assume"]
-    placed = {cell: (digit, "assumed", {})}
-    placed |= {
-        cell: (digit, "forced", {"order": order})
-        for order, (cell, digit) in enumerate(suppose["forces"], 1)
-    }
-    out = _frame(grid, prefix, f' data-supposition="{key}"', changed=marked)
-    for cell in rules_file.cells(rules):
-        if cell in grid.givens:
-            out.extend(_digits(grid, cell, None))
-        elif cell in placed:
-            digit, role, extra = placed[cell]
-            x, y = grid.centre(cell)
-            name = rules_file.cell_name(cell)
-            out.append(
-                _text(
-                    x, y + 10, f"solved {role}", digit, cell=name, digit=digit, **extra
-                )
-            )
-    out.extend(_suppose_marks(grid, suppose))
-    out.append("</svg>")
-    return "".join(out)
-
-
-def _suppose_marks(grid, suppose):
-    """The order numbers of the forced digits and a circle round each clash."""
-    out = []
-    for order, (cell, _) in enumerate(suppose["forces"], 1):
+    out.extend(_clue(grid, clue) for clue in rules["clues"])
+    for cell, digit in grid.givens.items():
         x, y = grid.centre(cell)
-        out.append(
-            _text(
-                x + 18.5,
-                y - 5,
-                "order",
-                order,
-                cell=rules_file.cell_name(cell),
-            )
-        )
-    out.extend(
-        _annotation(grid, {"type": "circle", "cell": cell}, "s")
-        for cell in suppose["breaks"]
-    )
-    return out
+        out.append(_text(x, y + 10, "given", digit))
+    out.append("</svg>")
+    return "".join(out)
 
 
 def _house_edges(grid):
@@ -514,55 +298,6 @@ def _house_edges(grid):
         f'y2="{grid.y(d)}" stroke-linecap="square"/>'
         for a, b, c, d in edges
     ]
-
-
-def _bands(grid):
-    """How many rows of pencil-mark spots a cell has, three spots to a row."""
-    return -(-grid.n // 3)
-
-
-def _spot(grid, cell, d):
-    """(x, baseline y) of digit `d`'s pencil mark, the same in every cell."""
-    dx = grid.x(cell[1]) + 5 + (CELL - 10) * ((d - 1) % 3 + 0.5) / 3
-    dy = grid.y(cell[0]) + 3 + (CELL - 6) * ((d - 1) // 3 + 0.5) / _bands(grid) + 4.5
-    return dx, dy
-
-
-def _drawn(grid, cell, candidates, removed, marked):
-    """The digits whose pencil marks `cell` draws: none for a given, a placed
-    digit, a cell outside `marked` or one still holding every digit."""
-    if candidates is None or cell in grid.givens or len(candidates[cell]) == 1:
-        return set()
-    if marked is not None and cell not in marked:
-        return set()
-    drawn = candidates[cell] | removed
-    return set() if len(drawn) == grid.n and not removed else drawn
-
-
-def _digits(grid, cell, candidates, removed=frozenset(), marked=None):
-    """A cell's given, placed digit or candidates; with `marked`, a cell
-    outside it shows only its placed digit. Each digit's pencil mark has its
-    own fixed spot in the cell, three to a row; a struck one gets a slash."""
-    x, y = grid.centre(cell)
-    given = grid.givens.get(cell)
-    if given is not None:
-        return [_text(x, y + 10, "given", given)]
-    if candidates is None:
-        return []
-    held = candidates[cell]
-    if len(held) == 1:
-        return [_text(x, y + 10, "solved", next(iter(held)))]
-    out = []
-    for d in sorted(_drawn(grid, cell, candidates, removed, marked)):
-        dx, dy = _spot(grid, cell, d)
-        cls = "cand struck" if d in removed else "cand"
-        out.append(_text(dx, dy, cls, d, cell=rules_file.cell_name(cell), digit=d))
-        if d in removed:
-            out.append(
-                f'<line class="slash" x1="{dx - 5:.1f}" y1="{dy + 1.5:.1f}" '
-                f'x2="{dx + 5:.1f}" y2="{dy - 10.5:.1f}"/>'
-            )
-    return out
 
 
 def describe_claim(claim):
@@ -850,123 +585,6 @@ def _fill(rules, entry, record, before):
     )
 
 
-def _eliminations(record, before, numbers):
-    """{cell: digits} the steps `numbers` remove. `State.apply` narrows only a
-    cell claim's own cell, and a chain or `either` removes no candidate."""
-    out = {}
-    for i in numbers:
-        claim = record["steps"][i - 1]["claim"]
-        if "cell" in claim:
-            cell = tuple(claim["cell"])
-            out[cell] = out.get(cell, set()) | (before[i][cell] - before[i + 1][cell])
-    return out
-
-
-def _check_supposed_digits(sup, removed, start, *, entry_number):
-    """Refuse a supposition whose assumed digit the explained steps do not
-    eliminate, or that draws a digit not among the idea's starting
-    candidates in its cell."""
-    cell, digit = sup["assume"]
-    if digit not in removed.get(cell, set()):
-        raise ValueError(
-            f"entry {entry_number}'s supposition assumes {rules_file.cell_name(cell)} "
-            f"= {digit}, which none of the steps the idea explains eliminate"
-        )
-    for cell, digit in [sup["assume"], *sup["forces"]]:
-        if digit not in start[cell]:
-            raise ValueError(
-                f"entry {entry_number}'s supposition draws "
-                f"{rules_file.cell_name(cell)} = {digit}, which is not a candidate "
-                "there at the idea's start"
-            )
-
-
-def _less(candidates, gone):
-    return {cell: digits - gone.get(cell, set()) for cell, digits in candidates.items()}
-
-
-def _key_section(rules, entry, record, before, early, *, key, entry_number):
-    """Key idea `key`, the guide file's entry `entry_number`, as one card: its
-    grid (and its supposition's), then its number badge, the break-in label
-    when flagged, its heading and its paragraphs, with {cell: digits} of the
-    early removals it adds. Its starting candidates are those before its first
-    step less what the run's unexplained steps and `early`, the earlier ideas'
-    early removals, remove."""
-    first, last = entry["first"], entry["last"]
-    numbers = range(first, last + 1)
-    held = {i: _less(before[i], early) for i in range(first, last + 2)}
-    explained = entry.get("explains") or list(numbers)
-    also = [i for i in numbers if i not in explained]
-    steps = [record["steps"][i - 1] for i in explained]
-    unexplained = _eliminations(record, held, also)
-    start = {
-        cell: digits - unexplained.get(cell, set())
-        for cell, digits in held[first].items()
-    }
-    removed = _eliminations(record, held, explained)
-    added = {}
-    for cell, digit in entry.get("early_removals", []):
-        added.setdefault(cell, set()).add(digit)
-    idea = {
-        "key": key,
-        "named": list(dict.fromkeys(n for step in steps for n in step["named"])),
-        "claims": [step["claim"] for step in steps],
-        "removed": {
-            cell: removed.get(cell, set()) | added.get(cell, set())
-            for cell in removed.keys() | added.keys()
-        },
-        "early": added,
-        "marks": entry.get("marks", []),
-    }
-    parts = [
-        f'<section class="key" data-key="{key}" '
-        f'data-steps="{" ".join(map(str, numbers))}">',
-        '<div class="grids"><figure>',
-        render(rules, start, idea, prefix=f"k{key}"),
-    ]
-    if "supposition" in entry:
-        sup = entry["supposition"]
-        _check_supposed_digits(sup, removed, start, entry_number=entry_number)
-        cell, digit = sup["assume"]
-        parts.append("<figcaption>The candidates</figcaption></figure><figure>")
-        parts.append(render_supposition(rules, sup, key, prefix=f"s{key}"))
-        parts.append(
-            f"<figcaption>Suppose {rules_file.cell_name(cell)} were {digit}"
-            "</figcaption>"
-        )
-    parts.append("</figure></div>")
-    tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
-    parts.append(
-        f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
-        f'<span class="kicker">Key idea {key}</span>{tag}</div>'
-        f"<h2>{html.escape(entry['heading'])}</h2>"
-    )
-    parts.extend(f"<p>{html.escape(p)}</p>" for p in entry["paragraphs"])
-    if also:
-        parts.append(
-            '<details class="also"><summary>Also in this stretch</summary>'
-            f"<ul>{_step_items(rules, record, before, also)}</ul></details>"
-        )
-    parts.append("</div></section>")
-    return "".join(parts), added
-
-
-def _stuck(rules, stuck, early):
-    """The stuck point: the candidates the search ended with, less `early`,
-    the guide's early removals, on one grid."""
-    held = _less(guide_file.stuck_candidates(stuck), early)
-    why = (
-        f"{stuck['timeouts']} proofs ran out of time"
-        if stuck.get("timeouts")
-        else "no further step was proved"
-    )
-    return (
-        f'<section class="stuck"><p>The search is stuck here: {why}. '
-        "These are the candidates left.</p>"
-        f"{render(rules, held, prefix='stuck')}</section>"
-    )
-
-
 def _page(title, body):
     return (
         '<!DOCTYPE html>\n<html><head><meta charset="utf-8">'
@@ -983,15 +601,50 @@ def _image(image):
 
 def plain_page(rules, image=None):
     """The rules file's plain render, beside the original image when given."""
-    grid = render(rules, prefix="plain")
     body = f"<h1>{html.escape(rules.get('title', 'Rules file'))}</h1>"
-    pair = (_image(image) if image else "") + grid
+    pair = (_image(image) if image else "") + render(rules)
     return _page("Rules file render", body + f'<div class="sidebyside">{pair}</div>')
 
 
-def guide_page(rules, record, guide, image=None):
-    """The solve guide `guide`, a guide file as JSON parses it, draws for
-    `record`, the image once at the top when given."""
+def _picture(png, alt):
+    data = base64.b64encode(png).decode()
+    return f'<img class="grid" src="data:image/png;base64,{data}" alt="{alt}">'
+
+
+def _key_section(entry, key, before, after, steps_also):
+    """Key idea `key` as one card: its before and after pictures side by
+    side, then its number badge, the break-in label when flagged, its heading
+    and its paragraphs."""
+    tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
+    parts = [
+        f'<section class="key" data-key="{key}" '
+        f'data-steps="{" ".join(map(str, range(entry["first"], entry["last"] + 1)))}">',
+        '<div class="grids">'
+        f"<figure>{_picture(before, f'key idea {key}, before')}"
+        "<figcaption>Before</figcaption></figure>"
+        f"<figure>{_picture(after, f'key idea {key}, after')}"
+        "<figcaption>After</figcaption></figure></div>",
+        f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
+        f'<span class="kicker">Key idea {key}</span>{tag}</div>'
+        f"<h2>{html.escape(entry['heading'])}</h2>",
+    ]
+    parts.extend(f"<p>{html.escape(p)}</p>" for p in entry["paragraphs"])
+    parts.append(steps_also)
+    parts.append("</div></section>")
+    return "".join(parts)
+
+
+def guide_page(rules, record, guide, images, image=None):
+    """The solve guide `guide`, a guide file as JSON parses it, laid out for
+    `record`, the image once at the top when given. `images` is {grid id:
+    PNG bytes}, one for every request `guide_grids.requests` writes; the
+    page embeds each as a data URI, and a missing one is refused, naming its
+    id."""
+    requests = guide_grids.requests(rules, record, guide)
+    missing = [r["id"] for r in requests if r["id"] not in images]
+    if missing:
+        raise ValueError(f"no image for the grids {', '.join(dict.fromkeys(missing))}")
+    pictures = iter(images[r["id"]] for r in requests)
     guide = guide_file.check(rules, record, guide)
     before = states(rules, record)
     body = [
@@ -1004,20 +657,33 @@ def guide_page(rules, record, guide, image=None):
     if rules.get("rules_text"):
         body.append(f'<p class="rules">{html.escape(rules["rules_text"])}</p>')
     body.append("</div>")
-    body.append(render(rules, prefix="start"))
+    body.append(_picture(next(pictures), "the starting grid"))
     body.append("</header>")
-    keys, early = 0, {}
-    for k, entry in enumerate(guide["entries"], 1):
+    keys = 0
+    for entry in guide["entries"]:
         if entry["type"] == "fill":
             body.append(_fill(rules, entry, record, before))
             continue
         keys += 1
-        section, added = _key_section(
-            rules, entry, record, before, early, key=keys, entry_number=k
+        numbers = range(entry["first"], entry["last"] + 1)
+        explained = entry.get("explains") or list(numbers)
+        also = [i for i in numbers if i not in explained]
+        details = (
+            '<details class="also"><summary>Also in this stretch</summary>'
+            f"<ul>{_step_items(rules, record, before, also)}</ul></details>"
+            if also
+            else ""
         )
-        body.append(section)
-        for cell, digits in added.items():
-            early[cell] = early.get(cell, set()) | digits
+        body.append(_key_section(entry, keys, next(pictures), next(pictures), details))
     if record.get("stuck"):
-        body.append(_stuck(rules, record["stuck"], early))
+        why = (
+            f"{record['stuck']['timeouts']} proofs ran out of time"
+            if record["stuck"].get("timeouts")
+            else "no further step was proved"
+        )
+        body.append(
+            f'<section class="stuck"><p>The search is stuck here: {why}. '
+            "These are the candidates left.</p>"
+            f"{_picture(next(pictures), 'the stuck point')}</section>"
+        )
     return _page("Solve guide", "".join(body))

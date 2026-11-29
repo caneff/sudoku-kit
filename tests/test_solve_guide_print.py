@@ -15,14 +15,13 @@ import pytest
 from guide_helpers import (
     SIX,
     TOY,
+    build_page,
     fill_entry,
     guide_file,
     key_entry,
     make_record,
 )
 from playwright.sync_api import sync_playwright
-
-from sudoku_kit import guide_html
 
 A4_POINTS = (595.28, 841.89)
 MARGIN_POINTS = 15 / 25.4 * 72
@@ -40,7 +39,7 @@ def _guide_html():
         fill_entry(5, 5),
         key_entry(6, 6),
     ]
-    return guide_html.guide_page(TOY, make_record(*SIX), guide_file(*entries))
+    return build_page(TOY, make_record(*SIX), guide_file(*entries))
 
 
 def _tint_cards(page):

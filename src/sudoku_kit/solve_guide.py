@@ -21,16 +21,20 @@ searched.
 Writes `render.html` as soon as the checks have run: the plain render
 (givens and clues, no step) beside the original image when `--image` names
 one, for the import comparison. After the search, whether it solved, stopped
-or got stuck, it writes `guide.html` (`guide_html`) from the guide file
-`--guide` names (`docs/guide-file.md`): the key ideas, each on its own SVG
-grid, the fill between them as the guide file words it, the image once at the
-top. The `/solve-guide` skill writes the guide file, so without `--guide` the
-command still checks and searches but writes no guide, and says so. A
-`guide.html` an earlier run left is removed as soon as this run writes
-anything, or when it refuses the guide file, so the directory never holds a
-guide drawn from another step record or guide file. `--grids <dir>` (it needs
-`--guide`) also writes `<dir>/grids.json`, the requests for the grids of the
-guide (`guide_grids`), and removes an earlier one the same way. An
+or got stuck, it writes `grids.json` and `guide.html` (`guide_html`) from the
+guide file `--guide` names (`docs/guide-file.md`); `--guide` and `--grids
+<dir>` go together, and either alone is refused (exit 2). `<dir>/grids.json`
+holds the requests for the grids of the guide (`guide_grids`). SudokuPad draws
+them, and the page is written only once `<dir>/<id>.png` exists for every
+request id: each key idea's before and after side by side, the fill between
+them as the guide file words it, the image once at the top, every picture
+embedded as a data URI. While any picture is missing no page is written and the
+command exits 6 listing the missing ids, so the skill renders those and runs
+it again. The `/solve-guide` skill writes the guide file, so without `--guide`
+the command still checks and searches but writes no guide, and says so. A
+`guide.html` or `grids.json` an earlier run left is removed as soon as this
+run writes anything, or when it refuses the guide file, so the directory never
+holds a guide drawn from another step record or guide file. An
 `--image` path that exists is written into the HTML relative to the output
 directory; a URL, or a path not found, is written as given.
 
@@ -45,7 +49,7 @@ Exit codes:
   whatever the record holds (`guide_file.parse`). Nothing is written. A guide
   file that is well formed but does not cover the step record, or whose
   supposition or early removals do not fit it, is refused after the search: every file but
-  `guide.html` is written.
+  `guide.html` is written. `--guide` without `--grids` is refused here too.
 - 3: the search is stuck: no claim proved and no proof timed out.
 - 4: a hint was not proved.
 - 5: a time limit stopped it before a verdict: the uniqueness check timed out
@@ -53,6 +57,10 @@ Exit codes:
   proving the step record again timed out (nothing is written), or the search
   found no step but some proof timed out (`steps.json` holds the stuck point
   and the timeouts; a higher `--proof-limit` may go on).
+- 6: the guide is not built: `<dir>/<id>.png` is missing for some grid request.
+  The missing ids print one per line after `missing grid images:`, and
+  `grids.json` holds their requests. Every other file is written, and the
+  code outranks 3 when the search is also stuck.
 """
 
 import argparse
@@ -135,8 +143,8 @@ def main(argv=None):
     page_path = args.output / "guide.html"
     grids_path = None if args.grids is None else args.grids / "grids.json"
     try:
-        if args.grids is not None and args.guide is None:
-            raise ValueError("--grids is given with no --guide")
+        if (args.grids is None) != (args.guide is None):
+            raise ValueError("--guide and --grids go together: give both or neither")
         rules = _read(args.input)
         hint = _hint(args)
         named = guide_html.constraint_names(rules, args.named)
@@ -202,17 +210,24 @@ def main(argv=None):
         )
         return code
     try:
-        page = guide_html.guide_page(rules, record, guide, image)
-        grids = (
-            None if grids_path is None else guide_grids.requests(rules, record, guide)
-        )
+        grids = guide_grids.requests(rules, record, guide)
     except ValueError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 2
-    page_path.write_text(page)
-    if grids_path is not None:
-        args.grids.mkdir(parents=True, exist_ok=True)
-        _write(grids_path, grids)
+    args.grids.mkdir(parents=True, exist_ok=True)
+    _write(grids_path, grids)
+    images = {
+        r["id"]: (args.grids / f"{r['id']}.png").read_bytes()
+        for r in grids
+        if (args.grids / f"{r['id']}.png").is_file()
+    }
+    missing = list(dict.fromkeys(r["id"] for r in grids if r["id"] not in images))
+    if missing:
+        print("missing grid images:")
+        for grid_id in missing:
+            print(f"  {grid_id}")
+        return 6
+    page_path.write_text(guide_html.guide_page(rules, record, guide, images, image))
     return code
 
 

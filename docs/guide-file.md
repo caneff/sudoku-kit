@@ -1,11 +1,11 @@
 # The guide file, version 1
 
 The guide file holds every word of a solve guide. The `/solve-guide` skill
-writes it after reading the step record. `solve-guide --guide <file>` checks
-it against the step record and draws it as `guide.html`
-(`sudoku_kit.guide_file` checks it, `sudoku_kit.guide_html` draws it). With
-`--grids <dir>` it also writes `<dir>/grids.json`, the requests for the grids
-(`sudoku_kit.guide_grids`, below). The library works every grid out from the
+writes it after reading the step record. `solve-guide --guide <file> --grids <dir>`
+checks it against the step record, writes `<dir>/grids.json`, the requests for
+the grids (`sudoku_kit.guide_grids`, below), and draws the page as `guide.html`
+(`sudoku_kit.guide_file` checks it, `sudoku_kit.guide_html` draws it) once
+SudokuPad's picture of every grid is in `<dir>`. The library works every grid out from the
 step record, so a grid never shows an elimination the search did not prove.
 The words can still be wrong, but they never change what a grid shows.
 
@@ -126,8 +126,14 @@ puzzle's own and is not drawn. Cells come in row order, a cell's centre marks
 in ascending order, so equal states give equal actions. `id` is a hash of the
 actions, so equal states give equal ids. Before grids shade used cells with
 solver colour `q` and after grids shade changed cells with `8`.
-`--grids` needs `--guide`. A refused guide file removes the `grids.json` an
-earlier run left.
+`--grids` and `--guide` go together: either alone exits 2. A refused guide file
+removes the `grids.json` an earlier run left.
+
+The skill renders each request and saves the PNG as `<dir>/<id>.png`. The page
+is written only when every id has its PNG, each embedded as a data URI. While
+any is missing no page is written, an earlier `guide.html` is removed, and the
+command exits 6 listing the missing ids, so the skill renders those and runs it
+again.
 
 ## Refusals
 
