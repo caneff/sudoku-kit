@@ -96,8 +96,8 @@ no gaps; the skill may flag one as the break-in.
 _Avoid_: Key step, main step
 
 **Supposition**:
-A key idea's argument "suppose this cell were X", drawn as a third grid on a
-row of its own under the idea's before and after: the assumed digit, the
+A key idea's argument "suppose this cell were X", drawn as a third grid in the
+row under the idea's before and after, beside the idea's words: the assumed digit, the
 digits it forces in order and the cells where it clashes. The assumed digit is one the idea's steps
 eliminate; the guide file names it, and the library refuses one that does not
 fit the step record.

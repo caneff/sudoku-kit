@@ -28,8 +28,8 @@ for `plain_page`, the import check's side-by-side.
 The library numbers key ideas 1..N in file order and shows the break-in label
 on the flagged one; every other word is the skill's. A key idea is one card,
 never split across a printed page: its before and after pictures side by
-side, then its supposition picture on a row of its own when it argues one,
-then its number badge, heading and paragraphs, so about 1 to 2 print
+side, then its number badge, heading and paragraphs, which sit beside its
+supposition picture, in the row under, when it argues one, so about 1 to 2 print
 per A4 page. A key idea's unexplained steps, after its explained ones, are
 listed in a collapsed "Also in this stretch".
 
@@ -94,7 +94,7 @@ section.key figure { flex: none; width: calc((100% - var(--gap)) / 2); }
 figcaption { font-size: 8pt; font-weight: 600; color: var(--muted);
   text-align: center; margin-top: 0.35rem; }
 section.key img.grid { width: 100%; }
-.grids.suppose { margin-top: -0.2rem; }
+.grids.suppose { margin-top: -0.2rem; margin-bottom: 0; }
 .eyebrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
 .num { display: inline-flex; min-width: 1.45rem; height: 1.45rem; border-radius: 7px;
   background: var(--blue); color: #fff; align-items: center; justify-content: center;
@@ -616,35 +616,34 @@ def _picture(png, alt):
 
 def _key_section(entry, key, pictures, steps_also):
     """Key idea `key` as one card: its before and after pictures side by
-    side, its supposition picture on a row of its own when it has one, then
-    its number badge, the break-in label when flagged, its heading and its
-    paragraphs. `pictures` is {"before", "after"[, "suppose"]}: PNG bytes."""
-    row = ""
+    side, then its number badge, the break-in label when flagged, its heading
+    and its paragraphs, which sit beside its supposition picture, in the row
+    under, when it has one. `pictures` is {"before", "after"[, "suppose"]}: PNG bytes."""
+    tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
+    text = (
+        f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
+        f'<span class="kicker">Key idea {key}</span>{tag}</div>'
+        f"<h2>{html.escape(entry['heading'])}</h2>"
+        + "".join(f"<p>{html.escape(p)}</p>" for p in entry["paragraphs"])
+        + f"{steps_also}</div>"
+    )
     if "suppose" in pictures:
         cell, digit = entry["supposition"]["assume"]
         words = f"Suppose {rules_file.cell_name(cell)} were {digit}"
-        row = (
+        text = (  # the row holding the grid and the words
             '<div class="grids suppose">'
             f"<figure>{_picture(pictures['suppose'], html.escape(words))}"
-            f"<figcaption>{html.escape(words)}</figcaption></figure></div>"
+            f"<figcaption>{html.escape(words)}</figcaption></figure>{text}</div>"
         )
-    tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
-    parts = [
-        f'<section class="key" data-key="{key}" '
-        f'data-steps="{" ".join(map(str, range(entry["first"], entry["last"] + 1)))}">',
+    steps = " ".join(map(str, range(entry["first"], entry["last"] + 1)))
+    return (
+        f'<section class="key" data-key="{key}" data-steps="{steps}">'
         '<div class="grids">'
         f"<figure>{_picture(pictures['before'], f'key idea {key}, before')}"
         "<figcaption>Before</figcaption></figure>"
         f"<figure>{_picture(pictures['after'], f'key idea {key}, after')}"
-        f"<figcaption>After</figcaption></figure></div>{row}",
-        f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
-        f'<span class="kicker">Key idea {key}</span>{tag}</div>'
-        f"<h2>{html.escape(entry['heading'])}</h2>",
-    ]
-    parts.extend(f"<p>{html.escape(p)}</p>" for p in entry["paragraphs"])
-    parts.append(steps_also)
-    parts.append("</div></section>")
-    return "".join(parts)
+        f"<figcaption>After</figcaption></figure></div>{text}</section>"
+    )
 
 
 def guide_page(rules, record, grids, images, image=None):
