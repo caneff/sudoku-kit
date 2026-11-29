@@ -1,5 +1,14 @@
 """What the guide tests share: `TOY`, a made-up 4x4 board with three dots,
-and the builders of a step and a step record on it written by hand."""
+and the builders of a step and a step record on it written by hand; `RULES`
+and `RECORD`, `TOY` with its solution and the record `SIX`; `BOARD`, an
+invented 4x4 board the command line searches, with `guide_for`, a guide file
+for its record; made-up PNGs and the page built from them."""
+
+import json
+import struct
+import zlib
+
+from sudoku_kit import guide_grids, guide_html, step_search
 
 TOY = {
     "size": 4,
@@ -73,3 +82,174 @@ SIX = [
     make_step(["white-b"], (2, 2), [1, 2, 3]),
     make_step(["white-b", "row 3", "column 3", "region 4"], (2, 3), [2, 3]),
 ]
+
+
+def png(shade=0, size=8):
+    """A made-up square PNG of one grey `shade`, built by hand: a real image
+    for a browser, no SudokuPad recording."""
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    rows = b"".join(b"\0" + bytes([shade]) * size for _ in range(size))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+def images_for(rules, record, guide):
+    """{grid id: made-up PNG} for every grid request of `guide`, each its own
+    shade so a page that embeds one twice or swaps two shows it."""
+    ids = list(
+        dict.fromkeys(r["id"] for r in guide_grids.requests(rules, record, guide))
+    )
+    return {grid_id: png(shade=(k * 7) % 256) for k, grid_id in enumerate(ids)}
+
+
+def build_page(rules, record, guide, image=None):
+    """`guide_html.guide_page` over made-up images of every grid."""
+    grids = guide_grids.grids(rules, record, guide)
+    return guide_html.guide_page(
+        rules, record, grids, images_for(rules, record, guide), image
+    )
+
+
+def guided(main, argv, grids):
+    """Run the command with `--grids <grids>` the way the skill does: once for
+    `grids.json`, then again with a made-up PNG for every request. Returns
+    the first run's code when it is not the missing-images exit 6."""
+    flags = [*argv, "--grids", str(grids)]
+    code = main(flags)
+    if code != 6:
+        return code
+    for k, request in enumerate(json.loads((grids / "grids.json").read_text())):
+        (grids / f"{request['id']}.png").write_bytes(png(k))
+    return main(flags)
+
+
+BOARD = {
+    "size": 4,
+    "title": "Invented dots",
+    "rules_text": "Normal 4x4 sudoku rules apply.\nWhite dots join consecutive digits.",
+    "regions": [
+        [[0, 0], [0, 1], [1, 0], [1, 1]],
+        [[0, 2], [0, 3], [1, 2], [1, 3]],
+        [[2, 0], [2, 1], [3, 0], [3, 1]],
+        [[2, 2], [2, 3], [3, 2], [3, 3]],
+    ],
+    "givens": [
+        {"cell": [1, 2], "digit": 1},
+        {"cell": [2, 3], "digit": 3},
+        {"cell": [3, 1], "digit": 3},
+        {"cell": [0, 3], "digit": 4},
+        {"cell": [3, 2], "digit": 2},
+    ],
+    "clues": [
+        {
+            "id": "white-top",
+            "rule": "difference",
+            "cells": [[0, 0], [0, 1]],
+            "values": [1],
+        },
+        {"id": "black-left", "rule": "ratio", "cells": [[2, 0], [3, 0]], "values": [2]},
+        {
+            "id": "white-mid",
+            "rule": "difference",
+            "cells": [[2, 2], [2, 3]],
+            "values": [1],
+        },
+    ],
+    "solution": [[1, 2, 3, 4], [3, 4, 1, 2], [2, 1, 4, 3], [4, 3, 2, 1]],
+}
+CLUE_IDS = {clue["id"] for clue in BOARD["clues"]}
+
+
+def guide_for(record):
+    """A guide file for `record` as the skill would write one: fill up to the
+    first step naming a clue, a break-in idea there that explains only that
+    step and argues it by supposition, a second idea, then fill to the end."""
+    steps = record["steps"]
+    k = next(i for i, s in enumerate(steps, 1) if CLUE_IDS & set(s["named"]))
+    claim = steps[k - 1]["claim"]
+    state = step_search.State(BOARD)
+    for step in steps[: k - 1]:
+        state.apply(step_search.claim_from_json(step["claim"]))
+    assumed = min(state.candidates[tuple(claim["cell"])] - set(claim["digits"]))
+    cell = cell_name(claim["cell"])
+    return {
+        "version": 1,
+        "entries": [
+            {"type": "fill", "first": 1, "last": k - 1, "sentence": "Singles open it."},
+            {
+                "type": "key",
+                "first": k,
+                "last": k + 1,
+                "explains": [k],
+                "break_in": True,
+                "heading": "The black dot",
+                "paragraphs": ["The first paragraph.", "The second paragraph."],
+                "marks": [{"type": "highlight", "cell": cell}],
+                "supposition": {
+                    "assume": {"cell": cell, "digit": assumed},
+                    "forces": [],
+                    "breaks": [cell],
+                },
+            },
+            {
+                "type": "key",
+                "first": k + 2,
+                "last": k + 3,
+                "heading": "The next idea",
+                "paragraphs": ["Its paragraph."],
+            },
+            {
+                "type": "fill",
+                "first": k + 4,
+                "last": len(steps),
+                "sentence": "It ends.",
+            },
+        ],
+    }
+
+
+RULES = TOY | {"solution": [[1, 2, 3, 4], [3, 4, 1, 2], [4, 3, 2, 1], [2, 1, 4, 3]]}
+RECORD = make_record(*SIX)
+
+
+def grid_cells(request):
+    """{cell name: {"vl": digit, "cd" / "pm": [digits], "co": colours}} of a request's
+    actions, each action applying to the cell selected before it; a cell's
+    colours run together in order ("q5")."""
+    cells, here = {}, None
+    for action in request["actions"]:
+        kind, _, arg = action.partition(":")
+        if kind == "sl":
+            here = cells.setdefault(arg, {})
+        elif kind == "vl":
+            here["vl"] = int(arg)
+        elif kind in ("cd", "pm"):
+            here.setdefault(kind, []).append(int(arg))
+        elif kind == "co":
+            here["co"] = here.get("co", "") + arg
+        else:
+            assert kind == "ds", action
+    return cells
+
+
+def two_ideas(**first):
+    """Fill 1, an idea explaining steps 2 and 3 with unexplained step 4 after
+    its move, an idea on step 5, and a fill for step 6."""
+    return guide_file(
+        fill_entry(1, 1),
+        key_entry(2, 4, explains=[2, 3], **first),
+        key_entry(5, 5),
+        fill_entry(6, 6),
+    )
+
+
+def toy_requests(guide, record=RECORD, rules=RULES):
+    return guide_grids.requests(rules, record, guide)

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
+from guide_helpers import guided
 
 from sudoku_kit import rules_file, step_search
 from sudoku_kit.solve_guide import main
@@ -347,7 +348,7 @@ def test_an_image_path_is_written_relative_to_the_output_directory(tmp_path):
     guide = tmp_path / "guide.json"
     guide.write_text(json.dumps({"version": 1, "entries": []}))
     extra = ["--max-steps", "0", "--image", str(image), "--guide", str(guide)]
-    main([str(DIAGONAL_DOTS), str(out), *extra])
+    guided(main, [str(DIAGONAL_DOTS), str(out), *extra], tmp_path / "grids")
     for page in ("render.html", "guide.html"):
         assert 'src="../pictures/original.png"' in (out / page).read_text()
 

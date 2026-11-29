@@ -21,7 +21,9 @@ import pytest
 from guide_helpers import (
     SIX,
     TOY,
+    build_page,
     cell_name,
+    guided,
     make_record,
     make_step,
 )
@@ -30,7 +32,14 @@ from guide_helpers import guide_file as _guide
 from guide_helpers import key_entry as _key
 from link_helpers import DIAMOND
 
-from sudoku_kit import clue_rules, guide_html, rules_file, step_search, sudokupad_import
+from sudoku_kit import (
+    clue_rules,
+    guide_grids,
+    guide_html,
+    rules_file,
+    step_search,
+    sudokupad_import,
+)
 from sudoku_kit.solve_guide import main
 
 FIXTURES = Path(__file__).parent / "solve_guide"
@@ -76,26 +85,9 @@ class Page(HTMLParser):
             and (cls is None or cls in e[1].get("class", "").split())
         ]
 
-    def grids(self):
-        """{key idea number: svg index} for each key idea's grid."""
-        return {
-            int(e[1]["data-key"]): e[3]
-            for e in self.find("svg", "grid")
-            if e[1].get("data-key")
-        }
-
-    def cells(self, svg, cls):
-        return {
-            e[1]["data-cell"]
-            for e in self.find("rect", "cell")
-            if e[3] == svg and cls in e[1]["class"].split()
-        }
-
 
 def _toy(steps, *entries, rules=TOY, image=None):
-    return Page(
-        guide_html.guide_page(rules, make_record(*steps), _guide(*entries), image)
-    )
+    return Page(build_page(rules, make_record(*steps), _guide(*entries), image))
 
 
 def _keys(page):
@@ -177,12 +169,17 @@ def test_each_key_idea_draws_its_grid_above_its_text_and_never_splits():
         inside = page.elements[at(section) : end]
         divs = [e[1]["class"] for e in inside if e[0] == "div"]
         assert divs[:2] == ["grids", "text"]
-        assert len([e for e in inside if e[0] == "svg"]) == 1
+        pictures = [e for e in inside if e[0] == "img"]
+        assert [e[1]["alt"] for e in pictures] == [
+            f"key idea {k + 1}, before",
+            f"key idea {k + 1}, after",
+        ]
+        assert len({e[1]["src"] for e in pictures}) == 2
     css = _stylesheet()
     card = _rules(css, "section.key")
     assert "break-inside: avoid" in card
     assert "display: flex" not in card or "flex-direction: column" in card
-    width = re.search(r"width:\s*([\d.]+)rem", _rules(css, "section.key svg.grid"))
+    width = re.search(r"width:\s*([\d.]+)rem", _rules(css, "section.key img.grid"))
     assert width and 15 <= float(width.group(1)) <= 17
 
 
@@ -257,128 +254,10 @@ def test_every_rule_types_constraint_is_named_by_its_cells_and_never_its_id(rule
     assert "zz-secret-id" not in words
 
 
-def test_a_key_ideas_grid_strikes_out_what_all_its_steps_remove():
-    page = _toy(
-        [
-            make_step(["white-a"], (0, 0), [1, 2, 3]),
-            make_step(["white-a"], (0, 1), [1, 2, 3]),
-            make_step(["white-a"], (0, 0), [2, 3]),
-        ],
-        _key(1, 3),
-    )
-
-    struck = {
-        (e[1]["data-cell"], int(e[1]["data-digit"]))
-        for e in page.find("text", "struck")
-    }
-    assert struck == {("r1c1", 1), ("r1c1", 4), ("r1c2", 4)}
-    assert page.cells(page.grids()[1], "changed") == {"r1c1", "r1c2"}
-    assert page.cells(page.grids()[1], "used") == {"r1c1", "r1c2"}
-
-
-def _offsets(page, grid):
-    """{digit: {(dx, dy) of its pencil mark from its cell's corner}} on `grid`."""
-    corner = {
-        e[1]["data-cell"]: (float(e[1]["x"]), float(e[1]["y"]))
-        for e in page.find("rect", "cell")
-        if e[3] == grid
-    }
-    out = {}
-    for e in page.find("text", "cand"):
-        if e[3] == grid:
-            x, y = corner[e[1]["data-cell"]]
-            out.setdefault(int(e[1]["data-digit"]), set()).add(
-                (round(float(e[1]["x"]) - x, 1), round(float(e[1]["y"]) - y, 1))
-            )
-    return out
-
-
-def test_a_digits_pencil_mark_sits_in_the_same_spot_in_every_cell():
-    page = _toy(
-        [
-            make_step(["row 1"], (0, 0), [2, 3]),
-            make_step(["row 1"], (0, 1), [1, 2, 3]),
-            make_step(["row 1"], (0, 2), [3, 4]),
-            make_step(["row 1"], (0, 3), [1, 2]),
-        ],
-        _fill(1, 3),
-        _key(4, 4),
-    )
-
-    offsets = _offsets(page, page.grids()[1])
-    assert set(offsets) == {1, 2, 3, 4}
-    assert all(len(spots) == 1 for spots in offsets.values()), offsets
-    assert len({next(iter(s)) for s in offsets.values()}) == 4
-
-
-def test_a_struck_pencil_mark_is_grey_with_a_red_slash_through_it():
-    page = _toy(SUBSET_STEPS[:1], _key(1, 1))
-
-    grid = page.grids()[1]
-    struck = [e for e in page.find("text", "struck") if e[3] == grid]
-    slashes = [e for e in page.find("line", "slash") if e[3] == grid]
-    assert len(slashes) == len(struck) == 1
-    (x1, x2) = float(slashes[0][1]["x1"]), float(slashes[0][1]["x2"])
-    assert x1 < float(struck[0][1]["x"]) < x2
-    css = _stylesheet()
-    assert "#a9b0bb" in _rules(css, ".cand.struck")
-    assert "var(--red)" in _rules(css, ".slash")
-
-
-def test_pencil_marks_and_placed_digits_are_blue_and_givens_black():
-    css = _stylesheet()
-    assert "fill: var(--blue)" in _rules(css, ".cand")
-    assert "fill: var(--blue)" in _rules(css, ".solved")
-    assert "fill: #000" in _rules(css, ".given")
-
-
 def test_the_page_fetches_no_font_and_falls_back_to_sans_serif():
     css = _stylesheet()
     assert "@import" not in css and "url(" not in css
     assert re.search(r"font-family:[^;]*sans-serif;", _rules(css, "body"))
-
-
-def test_a_key_ideas_grid_starts_from_the_candidates_before_its_first_step():
-    page = _toy(
-        [
-            make_step(["row 1"], (0, 0), [1, 2, 3]),
-            make_step(["white-a"], (0, 0), [2, 3]),
-        ],
-        _fill(1, 1),
-        _key(2, 2),
-    )
-
-    grid = page.grids()[1]
-    drawn = {
-        (e[1]["data-cell"], int(e[1]["data-digit"]))
-        for e in page.find("text", "cand")
-        if e[3] == grid and e[1]["data-cell"] == "r1c1"
-    }
-    struck = {
-        (e[1]["data-cell"], int(e[1]["data-digit"]))
-        for e in page.find("text", "struck")
-        if e[3] == grid
-    }
-    assert drawn == {("r1c1", 1), ("r1c1", 2), ("r1c1", 3)}
-    assert struck == {("r1c1", 1)}
-
-
-def test_a_key_idea_draws_candidates_only_in_the_cells_it_uses_or_changes():
-    page = _toy(
-        [
-            make_step(["row 1"], (0, 3), [4]),
-            make_step(["row 1"], (0, 1), [1, 2, 3]),
-            make_step(["row 2"], (1, 3), [1, 2, 3]),
-            make_step(["white-a"], (0, 0), [1, 2, 3]),
-        ],
-        _fill(1, 3),
-        _key(4, 4),
-    )
-
-    grid = page.grids()[1]
-    drawn = {e[1]["data-cell"] for e in page.find("text", "cand") if e[3] == grid}
-    assert drawn == {"r1c1", "r1c2"}
-    assert [e[2] for e in page.find("text", "solved") if e[3] == grid] == ["4"]
 
 
 @pytest.mark.parametrize(
@@ -401,7 +280,7 @@ def test_a_guide_file_that_does_not_fit_the_record_is_refused_naming_why(
     entries, cause
 ):
     with pytest.raises(ValueError, match=cause):
-        guide_html.guide_page(TOY, make_record(*SIX), _guide(*entries))
+        build_page(TOY, make_record(*SIX), _guide(*entries))
 
 
 @pytest.mark.parametrize(
@@ -435,7 +314,7 @@ def test_a_guide_file_that_does_not_fit_the_record_is_refused_naming_why(
 )
 def test_a_malformed_guide_file_is_refused_naming_the_field(guide, cause):
     with pytest.raises(ValueError, match=cause):
-        guide_html.guide_page(TOY, make_record(*SIX), guide)
+        build_page(TOY, make_record(*SIX), guide)
 
 
 def test_the_page_opens_with_the_title_the_rules_text_and_the_starting_grid():
@@ -452,28 +331,29 @@ def test_the_page_opens_with_the_title_the_rules_text_and_the_starting_grid():
         image="original.png",
     )
 
-    heading, text, start = page.find("h1"), page.find("p", "rules"), page.find("svg")
+    heading, text, start = (
+        page.find("h1"),
+        page.find("p", "rules"),
+        page.find("img", "grid")[0],
+    )
     assert [e[2] for e in heading] == ["Toy dots"]
     assert [e[2] for e in text] == [rules["rules_text"]]
-    assert [e[1]["src"] for e in page.find("img")] == ["original.png"]
+    assert [e[1]["src"] for e in page.find("img", "original")] == ["original.png"]
     first_key = page.elements.index(page.find("section", "key")[0])
     assert (
         page.elements.index(heading[0])
-        < page.elements.index(page.find("img")[0])
+        < page.elements.index(page.find("img", "original")[0])
         < page.elements.index(text[0])
-        < page.elements.index(start[0])
+        < page.elements.index(start)
         < first_key
     )
-    svg = start[0][3]
-    assert "data-key" not in start[0][1]
-    assert [e[2] for e in page.find("text", "given") if e[3] == svg] == ["2"]
-    assert not [e for e in page.find("text", "cand") if e[3] == svg]
+    assert start[1]["alt"] == "the starting grid"
 
 
 def test_without_an_image_the_page_shows_none():
     page = _toy([make_step(["white-a"], (0, 0), [1, 2, 3])], _key(1, 1))
 
-    assert not page.find("img")
+    assert not page.find("img", "original")
 
 
 @pytest.fixture(scope="module")
@@ -481,38 +361,24 @@ def dots_rules(diagonal_dots_run):
     return json.loads((diagonal_dots_run[0] / "rules.json").read_text())
 
 
-def test_a_stuck_guide_draws_the_grid_and_candidates_at_the_stuck_point(
+def test_a_stuck_guide_ends_with_the_picture_of_the_stuck_point(
     dots_rules, diagonal_dots_record
 ):
-    rules = dots_rules
     record = json.loads(json.dumps(diagonal_dots_record))
     record["steps"] = record["steps"][:41]
-    state = step_search.State(rules)
+    state = step_search.State(dots_rules)
     for step in record["steps"]:
         state.apply(step_search.claim_from_json(step["claim"]))
     record["stuck"] = state.snapshot()
 
-    page = Page(guide_html.guide_page(rules, record, _guide(_fill(1, 41))))
+    page = Page(build_page(dots_rules, record, _guide(_fill(1, 41))))
 
-    stuck = page.find("svg", "grid")[-1][3]
-    assert not page.grids()
-    drawn = {
-        (e[1]["data-cell"], int(e[1]["data-digit"]))
-        for e in page.find("text", "cand")
-        if e[3] == stuck
-    }
-    held = state.candidates
-    # A cell still holding every digit is drawn blank.
-    unsolved = {c: d for c, d in held.items() if 1 < len(d) < rules["size"]}
-    assert unsolved
-    assert drawn == {
-        (cell_name(c), d) for c, digits in unsolved.items() for d in digits
-    }
-    assert [e[2] for e in page.find("text", "solved") if e[3] == stuck] == [
-        str(next(iter(d)))
-        for c, d in sorted(held.items())
-        if len(d) == 1 and c not in {tuple(g["cell"]) for g in rules["givens"]}
-    ]
+    stuck = page.find("section", "stuck")
+    assert len(stuck) == 1
+    assert [e[1]["alt"] for e in page.find("img", "grid")][-1] == "the stuck point"
+    assert page.elements.index(stuck[0]) > page.elements.index(
+        page.find("div", "fill")[0]
+    )
 
 
 def test_no_step_line_of_a_diagonal_dots_guide_shows_a_bare_clue_id(
@@ -521,7 +387,7 @@ def test_no_step_line_of_a_diagonal_dots_guide_shows_a_bare_clue_id(
     steps = diagonal_dots_record["steps"]
     guide = _guide(_fill(1, len(steps)))
 
-    page = Page(guide_html.guide_page(dots_rules, diagonal_dots_record, guide))
+    page = Page(build_page(dots_rules, diagonal_dots_record, guide))
 
     lines = [text for _, text in _lines(page)]
     ids = [c["id"] for c in dots_rules["clues"]]
@@ -548,9 +414,18 @@ def test_outside_clue_cells_start_empty_on_every_grid(tmp_path):
     assert not page.find("text", "solved")
     assert len(page.find("rect", "cell")) == 16 + len(rules["solution_outside"])
 
-    record = {"steps": [], "timeouts": [], "stuck": None}
-    guide = Page(guide_html.guide_page(rules, record, _guide()))
-    assert not guide.find("text", "clue")
+    (out / "steps.json").unlink()
+    main([str(SKYSCRAPER), str(out), "--max-steps", "1"])
+    record = json.loads((out / "steps.json").read_text())
+    guide = _guide(_key(1, len(record["steps"])))
+    selected = [
+        a[3:]
+        for r in guide_grids.requests(rules, record, guide)
+        for a in r["actions"]
+        if a.startswith("sl:")
+    ]
+    assert selected
+    assert all(re.fullmatch(r"r[1-4]c[1-4]", cell) for cell in selected)
 
 
 def test_the_command_line_writes_a_plain_render_beside_the_original(tmp_path):
@@ -560,7 +435,7 @@ def test_the_command_line_writes_a_plain_render_beside_the_original(tmp_path):
 
     assert [e[1]["src"] for e in page.find("img")] == ["original.png"]
     svg = page.find("svg")[0][3]
-    assert page.find("svg", "grid") and not page.grids()
+    assert page.find("svg", "grid")
     # The given and every clue drawn: 6x6 cells, one 4 given, the dots.
     assert len([e for e in page.find("rect", "cell") if e[3] == svg]) == 36
     assert [e[2] for e in page.find("text", "given")] == ["4"]
@@ -585,13 +460,11 @@ DIAMOND_BOARD = FIXTURES / "lockout-tessellation-000PT1.json"
 
 
 def test_a_board_with_holes_draws_only_its_cells_and_outlines_them():
-    """The diamond of Logic Masters 000PT1: a stuck point at the start draws
+    """The diamond of Logic Masters 000PT1: the plain render draws
     the 41 cells of the diamond and a thick edge wherever a cell meets a hole
     or the sheet's edge."""
     rules = sudokupad_import.rules_file(json.loads(DIAMOND_BOARD.read_text()))
-    record = step_search.new_record()
-    record["stuck"] = step_search.State(rules).snapshot() | {"timeouts": 0}
-    page = Page(guide_html.guide_page(rules, record, _guide()))
+    page = Page(guide_html.plain_page(rules))
 
     stuck = page.find("svg", "grid")[-1][3]
     drawn = {e[1]["data-cell"] for e in page.find("rect", "cell") if e[3] == stuck}
@@ -630,7 +503,7 @@ def test_the_command_line_renders_the_guide_file_it_is_given(
     steps = len(diagonal_dots_record["steps"])
     path = _guide_file(tmp_path, _guide(_fill(1, steps, "Every step, as fill.")))
 
-    code = main([str(PUZZLE), str(out), "--guide", str(path)])
+    code = guided(main, [str(PUZZLE), str(out), "--guide", str(path)], tmp_path / "g")
 
     page = Page((out / "guide.html").read_text())
     assert code == 0
@@ -645,7 +518,19 @@ def test_a_guide_file_that_is_not_json_is_refused_before_anything_is_written(
     path.write_text("{not json")
     out = tmp_path / "out"
 
-    assert main([str(PUZZLE), str(out), "--guide", str(path)]) == 2
+    assert (
+        main(
+            [
+                str(PUZZLE),
+                str(out),
+                "--guide",
+                str(path),
+                "--grids",
+                str(tmp_path / "g"),
+            ]
+        )
+        == 2
+    )
     assert "guide.json" in capsys.readouterr().err
     assert not out.exists()
 
@@ -654,7 +539,19 @@ def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(tmp_path, 
     path = _guide_file(tmp_path, {"version": 2, "entries": []})
     out = tmp_path / "out"
 
-    assert main([str(PUZZLE), str(out), "--guide", str(path)]) == 2
+    assert (
+        main(
+            [
+                str(PUZZLE),
+                str(out),
+                "--guide",
+                str(path),
+                "--grids",
+                str(tmp_path / "g"),
+            ]
+        )
+        == 2
+    )
     assert "version 2" in capsys.readouterr().err
     assert not out.exists()
 
@@ -665,20 +562,17 @@ def test_a_guide_file_that_skips_a_step_is_refused_and_no_guide_is_written(
     path = _guide_file(tmp_path, _guide(_fill(2, 2)))
     out = tmp_path / "out"
 
-    code = main([str(PUZZLE), str(out), "--max-steps", "2", "--guide", str(path)])
+    code = main(
+        [
+            *[str(PUZZLE), str(out), "--max-steps", "2"],
+            *["--guide", str(path), "--grids", str(tmp_path / "g")],
+        ]
+    )
 
     assert code == 2
     assert "skips step 1" in capsys.readouterr().err
     assert not (out / "guide.html").exists()
     assert (out / "steps.json").exists()
-
-
-def _struck(page, grid):
-    return {
-        (e[1]["data-cell"], int(e[1]["data-digit"]))
-        for e in page.find("text", "struck")
-        if e[3] == grid
-    }
 
 
 SUBSET_STEPS = [
@@ -688,49 +582,8 @@ SUBSET_STEPS = [
 ]
 
 
-def test_an_idea_that_explains_a_subset_strikes_and_marks_only_those_steps():
-    page = _toy(SUBSET_STEPS, _key(1, 3, explains=[1, 3]))
-
-    grid = page.grids()[1]
-    assert _struck(page, grid) == {("r1c1", 4), ("r1c2", 4)}
-    assert page.cells(grid, "changed") == {"r1c1", "r1c2"}
-    assert "r3c3" not in {e[1]["data-cell"] for e in page.find("text", "cand")}
-
-
-def test_the_steps_an_idea_does_not_explain_are_applied_but_not_drawn():
-    page = _toy(
-        [
-            make_step(["row 1"], (0, 0), [1, 2, 3]),
-            make_step(["white-a"], (0, 0), [2, 3]),
-        ],
-        _key(1, 2, explains=[2]),
-    )
-
-    grid = page.grids()[1]
-    drawn = {
-        int(e[1]["data-digit"])
-        for e in page.find("text", "cand")
-        if e[3] == grid and e[1]["data-cell"] == "r1c1"
-    }
-    assert drawn == {1, 2, 3}
-    assert _struck(page, grid) == {("r1c1", 1)}
-
-
-def test_a_later_unexplained_step_leaves_the_explained_steps_start_alone():
-    page = _toy(
-        [
-            make_step(["white-a"], (0, 0), [1, 2, 3]),
-            make_step(["white-b"], (2, 2), [1, 2, 3]),
-        ],
-        _key(
-            1,
-            2,
-            explains=[1],
-            supposition=_suppose(assume=("r1c1", 4), forces=(), breaks=("r1c2",)),
-        ),
-    )
-
-    assert page.find("svg", "grid")[2][1]["data-supposition"] == "1"
+def test_unexplained_steps_after_an_ideas_first_explained_step_are_accepted():
+    _toy(SUBSET_STEPS, _key(1, 3, explains=[1]))
 
 
 def test_the_unexplained_steps_are_listed_under_also_in_this_stretch():
@@ -747,36 +600,6 @@ def test_an_idea_with_no_list_explains_its_whole_run_and_lists_nothing_else():
     page = _toy(SUBSET_STEPS, _key(1, 3))
 
     assert not page.find("details")
-    assert _struck(page, page.grids()[1]) == {
-        ("r1c1", 4),
-        ("r1c2", 4),
-        ("r3c3", 4),
-    }
-
-
-def test_extra_marks_draw_on_the_ideas_grid():
-    page = _toy(
-        SUBSET_STEPS[:1],
-        _key(
-            1,
-            1,
-            marks=[
-                {"type": "arrow", "from": "r1c1", "to": "r2c2"},
-                {"type": "circle", "cell": "r4c4"},
-                {"type": "label", "cell": "r3c1", "text": "pair"},
-                {"type": "highlight", "cell": "r2c3"},
-            ],
-        ),
-    )
-
-    grid = page.grids()[1]
-    arrows = [e for e in page.find("line", "arrow") if e[3] == grid]
-    assert [(e[1]["data-from"], e[1]["data-to"]) for e in arrows] == [("r1c1", "r2c2")]
-    circles = [e for e in page.find("circle", "circle") if e[3] == grid]
-    assert [e[1]["data-cell"] for e in circles] == ["r4c4"]
-    labels = [e for e in page.find("text", "label") if e[3] == grid]
-    assert [(e[1]["data-cell"], e[2]) for e in labels] == [("r3c1", "pair")]
-    assert page.cells(grid, "highlight") == {"r2c3"}
 
 
 @pytest.mark.parametrize(
@@ -787,6 +610,10 @@ def test_extra_marks_draw_on_the_ideas_grid():
         (_key(1, 3, explains=[2, 2]), r"entry 1.*repeats step 2"),
         (_key(1, 3, explains="1"), r"entry 1.*explains.*list"),
         (_key(1, 3, explains=[]), r"entry 1.*explains.*empty"),
+        (
+            _key(1, 3, explains=[2, 3]),
+            r"entry 1.*key idea.*first explained step is 2.*are fill",
+        ),
         (
             _key(1, 3, marks=[{"type": "circle", "cell": "r5c1"}]),
             r"entry 1.*mark 1.*r5c1.*outside the grid",
@@ -818,6 +645,7 @@ def test_extra_marks_draw_on_the_ideas_grid():
         "repeated",
         "not-a-list",
         "empty",
+        "fill-before-first-explained",
         "circle-outside",
         "arrow-outside",
         "unknown-type",
@@ -828,7 +656,7 @@ def test_extra_marks_draw_on_the_ideas_grid():
 )
 def test_a_bad_explained_step_or_mark_is_refused_naming_its_cause(entry, cause):
     with pytest.raises(ValueError, match=cause):
-        guide_html.guide_page(TOY, make_record(*SUBSET_STEPS), _guide(entry))
+        build_page(TOY, make_record(*SUBSET_STEPS), _guide(entry))
 
 
 def _suppose(assume=("r1c1", 4), forces=(("r1c2", 3), ("r2c2", 2)), breaks=("r2c1",)):
@@ -837,123 +665,6 @@ def _suppose(assume=("r1c1", 4), forces=(("r1c2", 3), ("r2c2", 2)), breaks=("r2c
         "forces": [{"cell": c, "digit": d} for c, d in forces],
         "breaks": list(breaks),
     }
-
-
-def _by_grid(page, cls, grid):
-    return [e for e in page.find("text", cls) if e[3] == grid]
-
-
-def test_a_supposition_draws_a_second_grid_in_the_ideas_row():
-    page = _toy(SUBSET_STEPS[:1], _key(1, 1, supposition=_suppose()))
-
-    row = page.find("section", "key")
-    assert len(row) == 1
-    grids = page.find("svg", "grid")[1:]
-    assert [(e[1].get("data-key"), e[1].get("data-supposition")) for e in grids] == [
-        ("1", None),
-        (None, "1"),
-    ]
-
-
-def test_a_supposition_numbers_the_forced_digits_in_order_and_circles_the_clash():
-    page = _toy(SUBSET_STEPS[:1], _key(1, 1, supposition=_suppose()))
-
-    second = next(e for e in page.find("svg", "grid") if e[1].get("data-supposition"))[
-        3
-    ]
-    assumed = _by_grid(page, "assumed", second)
-    assert [(e[1]["data-cell"], e[1]["data-digit"]) for e in assumed] == [("r1c1", "4")]
-    forced = _by_grid(page, "forced", second)
-    assert [
-        (e[1]["data-cell"], e[1]["data-digit"], e[1]["data-order"]) for e in forced
-    ] == [
-        ("r1c2", "3", "1"),
-        ("r2c2", "2", "2"),
-    ]
-    assert [(e[1]["data-cell"], e[2]) for e in _by_grid(page, "order", second)] == [
-        ("r1c2", "1"),
-        ("r2c2", "2"),
-    ]
-    circles = [e for e in page.find("circle", "circle") if e[3] == second]
-    assert [e[1]["data-cell"] for e in circles] == ["r2c1"]
-    # the main grid carries no supposition marks
-    main = page.grids()[1]
-    assert not _by_grid(page, "assumed", main) and not _by_grid(page, "forced", main)
-    assert not [e for e in page.find("circle", "circle") if e[3] == main]
-
-
-def test_a_supposition_grid_draws_only_givens_and_the_assumed_and_forced_digits():
-    rules = dict(TOY, givens=[{"cell": [3, 3], "digit": 2}])
-    steps = [make_step(["row 4"], (3, 2), [1]), SUBSET_STEPS[0]]
-    page = _toy(steps, _fill(1, 1), _key(2, 2, supposition=_suppose()), rules=rules)
-
-    second = next(e for e in page.find("svg", "grid") if e[1].get("data-supposition"))[
-        3
-    ]
-    assert not [e for e in page.find("text", "cand") if e[3] == second]
-    digits = [
-        (e[1]["class"], e[2])
-        for e in page.find("text")
-        if e[3] == second and "order" not in e[1]["class"]
-    ]
-    assert sorted(digits) == [
-        ("given", "2"),
-        ("solved assumed", "4"),
-        ("solved forced", "2"),
-        ("solved forced", "3"),
-    ]
-
-
-def test_a_forced_digit_in_a_cell_solved_at_the_ideas_start_keeps_its_colour():
-    steps = [make_step(["row 1"], (0, 1), [3]), SUBSET_STEPS[0]]
-    page = _toy(
-        steps,
-        _fill(1, 1),
-        _key(2, 2, supposition=_suppose(forces=(("r1c2", 3),), breaks=("r1c1",))),
-    )
-
-    second = next(e for e in page.find("svg", "grid") if e[1].get("data-supposition"))[
-        3
-    ]
-    forced = _by_grid(page, "forced", second)
-    assert [(e[0], e[1]["data-cell"], e[1]["data-order"], e[2]) for e in forced] == [
-        ("text", "r1c2", "1", "3")
-    ]
-    assert "solved" in forced[0][1]["class"].split()
-
-
-def test_an_idea_without_a_supposition_draws_one_grid():
-    page = _toy(SUBSET_STEPS[:1], _key(1, 1))
-
-    assert len([e for e in page.find("svg", "grid") if e[1].get("data-key")]) == 1
-
-
-def test_an_assumed_digit_the_steps_do_not_eliminate_is_refused_naming_it():
-    with pytest.raises(ValueError, match=r"entry 1.*r1c1.*1.*eliminate"):
-        guide_html.guide_page(
-            TOY,
-            make_record(*SUBSET_STEPS[:1]),
-            _guide(_key(1, 1, supposition=_suppose(assume=("r1c1", 1)))),
-        )
-
-
-def test_an_assumed_digit_only_an_unexplained_step_eliminates_is_refused():
-    with pytest.raises(ValueError, match=r"entry 1.*r1c1.*4.*eliminate"):
-        guide_html.guide_page(
-            TOY,
-            make_record(*SUBSET_STEPS),
-            _guide(_key(1, 3, explains=[2], supposition=_suppose())),
-        )
-
-
-def test_a_drawn_digit_that_is_not_a_candidate_is_refused_naming_it():
-    steps = [make_step(["row 1"], (0, 2), [1, 2, 3]), SUBSET_STEPS[0]]
-    guide = _guide(
-        _fill(1, 1),
-        _key(2, 2, supposition=_suppose(forces=(("r1c3", 4),))),
-    )
-    with pytest.raises(ValueError, match=r"entry 2.*r1c3.*4.*not a candidate"):
-        guide_html.guide_page(TOY, make_record(*steps), guide)
 
 
 @pytest.mark.parametrize(
@@ -984,7 +695,7 @@ def test_a_drawn_digit_that_is_not_a_candidate_is_refused_naming_it():
 )
 def test_a_malformed_supposition_is_refused_naming_its_cause(supposition, cause):
     with pytest.raises(ValueError, match=cause):
-        guide_html.guide_page(
+        build_page(
             TOY,
             make_record(*SUBSET_STEPS[:1]),
             _guide(_key(1, 1, supposition=supposition)),
@@ -992,7 +703,7 @@ def test_a_malformed_supposition_is_refused_naming_its_cause(supposition, cause)
 
 
 def _stylesheet():
-    page = guide_html.guide_page(TOY, make_record(*SIX), _guide(_fill(1, 6)))
+    page = build_page(TOY, make_record(*SIX), _guide(_fill(1, 6)))
     return re.search(r"<style>(.*?)</style>", page, re.S).group(1)
 
 
@@ -1045,43 +756,6 @@ def _early(*removals):
     return [{"cell": cell, "digits": list(digits)} for cell, digits in removals]
 
 
-def _cands(page, grid, cell):
-    return {
-        int(e[1]["data-digit"])
-        for e in page.find("text", "cand")
-        if e[3] == grid and e[1]["data-cell"] == cell
-    }
-
-
-def test_an_early_removal_is_struck_on_its_ideas_grid_and_absent_from_later_grids():
-    page = _toy(
-        SUBSET_STEPS,
-        _key(1, 1, early_removals=_early(("r1c2", [4]))),
-        _key(2, 3),
-        rules=SOLVED_TOY,
-    )
-
-    first, second = page.grids()[1], page.grids()[2]
-    assert _struck(page, first) == {("r1c1", 4), ("r1c2", 4)}
-    assert "r1c2" in page.cells(first, "changed")
-    # Step 3 removes the same 4 from r1c2: it is neither drawn nor struck again.
-    assert _cands(page, second, "r1c2") == {1, 2, 3}
-    assert _struck(page, second) == {("r3c3", 4)}
-
-
-def test_the_stuck_grid_starts_without_the_early_removals():
-    record = make_record(*SUBSET_STEPS[:1])
-    state = step_search.State(SOLVED_TOY)
-    state.apply(step_search.claim_from_json(SUBSET_STEPS[0]["claim"]))
-    record["stuck"] = state.snapshot()
-    guide = _guide(_key(1, 1, early_removals=_early(("r1c2", [3, 4]))))
-
-    page = Page(guide_html.guide_page(SOLVED_TOY, record, guide))
-
-    stuck = page.find("svg", "grid")[-1][3]
-    assert _cands(page, stuck, "r1c2") == {1, 2}
-
-
 @pytest.mark.parametrize(
     ("entries", "rules", "cause"),
     [
@@ -1121,7 +795,7 @@ def test_an_early_removal_that_does_not_hold_is_refused_naming_it(
     entries, rules, cause
 ):
     with pytest.raises(ValueError, match=cause):
-        guide_html.guide_page(
+        build_page(
             rules, make_record(*SUBSET_STEPS[: entries[-1]["last"]]), _guide(*entries)
         )
 
@@ -1131,7 +805,7 @@ def test_an_early_removal_the_record_solves_is_checked_against_the_record():
     guide = _guide(_key(1, 1, early_removals=_early(("r1c2", [2]))), _fill(2, 2))
 
     with pytest.raises(ValueError, match=r"2 is the solution digit"):
-        guide_html.guide_page(TOY, make_record(*steps), guide)
+        build_page(TOY, make_record(*steps), guide)
 
 
 @pytest.mark.parametrize(
@@ -1148,7 +822,7 @@ def test_an_early_removal_the_record_solves_is_checked_against_the_record():
 )
 def test_a_malformed_early_removal_is_refused_naming_its_cause(removals, cause):
     with pytest.raises(ValueError, match=cause):
-        guide_html.guide_page(
+        build_page(
             SOLVED_TOY,
             make_record(*SUBSET_STEPS[:1]),
             _guide(_key(1, 1, early_removals=removals)),
@@ -1166,84 +840,6 @@ SIX_BY_SIX = {
     "givens": [],
     "clues": [],
 }
-
-
-def _boxes_overlap(a, b):
-    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-
-
-def _label_clears_its_pencil_marks(page, grid):
-    """True when each label's box, its `textLength` wide and 9px tall above
-    its baseline, misses every pencil mark on the grid, each 7px wide and 9px
-    tall above its own baseline."""
-    labels = [e for e in page.find("text", "label") if e[3] == grid]
-    assert labels
-    marks = [e for e in page.find("text", "cand") if e[3] == grid]
-    for label in labels:
-        x, y = float(label[1]["x"]), float(label[1]["y"])
-        half = float(label[1]["textlength"]) / 2
-        box = (x - half, y - 9, x + half, y)
-        assert any(m[1]["data-cell"] == label[1]["data-cell"] for m in marks)
-        for mark in marks:
-            mx, my = float(mark[1]["x"]), float(mark[1]["y"])
-            if _boxes_overlap(box, (mx - 3.5, my - 9, mx + 3.5, my)):
-                return False
-    return True
-
-
-def test_a_label_on_a_cell_with_pencil_marks_is_placed_clear_of_them():
-    page = _toy(
-        SUBSET_STEPS[:1],
-        _key(1, 1, marks=[{"type": "label", "cell": "r1c1", "text": "pair"}]),
-    )
-
-    assert _label_clears_its_pencil_marks(page, page.grids()[1])
-
-
-def test_a_label_on_a_cell_whose_every_pencil_spot_is_drawn_sits_outside_it():
-    steps = [
-        make_step(["row 1"], (0, 0), [1, 2, 3, 4, 5]),
-        make_step(["row 6"], (5, 0), [1, 2, 3, 4, 5]),
-    ]
-    marks = [
-        {"type": "label", "cell": "r1c1", "text": "pair"},
-        {"type": "label", "cell": "r6c1", "text": "pair"},
-    ]
-    page = Page(
-        guide_html.guide_page(
-            SIX_BY_SIX, make_record(*steps), _guide(_key(1, 2, marks=marks))
-        )
-    )
-
-    grid = page.grids()[1]
-    assert _label_clears_its_pencil_marks(page, grid)
-    ys = [float(e[1]["y"]) for e in page.find("text", "label") if e[3] == grid]
-    assert ys[0] > 48 and ys[1] < 5 * 48
-
-
-def _six_by_six_label(cell, *full):
-    """The key idea's page on `SIX_BY_SIX` whose steps leave every pencil
-    spot of each `full` cell drawn, with a label on `cell`."""
-    steps = [make_step([f"column {c + 1}"], (r, c), [1, 2, 3, 4, 5]) for r, c in full]
-    marks = [{"type": "label", "cell": cell, "text": "pair"}]
-    return guide_html.guide_page(
-        SIX_BY_SIX, make_record(*steps), _guide(_key(1, len(steps), marks=marks))
-    )
-
-
-def test_a_label_with_no_room_below_its_cell_goes_above_it():
-    """r2c1 and r3c1 below it draw every pencil spot; r1c1 draws none."""
-    page = Page(_six_by_six_label("r2c1", (1, 0), (2, 0)))
-
-    grid = page.grids()[1]
-    assert _label_clears_its_pencil_marks(page, grid)
-    [label] = [e for e in page.find("text", "label") if e[3] == grid]
-    assert float(label[1]["y"]) < 48
-
-
-def test_a_label_with_no_room_in_or_beside_its_cell_is_refused_naming_it():
-    with pytest.raises(ValueError, match=r"label 'pair' in r1c1 has no room"):
-        _six_by_six_label("r1c1", (0, 0), (1, 0))
 
 
 def _print_css():
