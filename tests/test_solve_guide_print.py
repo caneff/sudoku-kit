@@ -208,4 +208,5 @@ def test_a_supposition_grid_sits_beside_the_words_and_a_long_card_fits_a_page(
 
     assert row["text"]["left"] >= row["grid"]["right"]
     assert row["text"]["top"] == pytest.approx(row["grid"]["top"], abs=1)
-    assert row["card"] <= height
+    if media == "print":  # screen padding is larger, and only print owes one page
+        assert row["card"] <= height
