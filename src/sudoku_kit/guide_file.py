@@ -176,6 +176,12 @@ def _explains(k, entry):
     for step in set(steps):
         if steps.count(step) > 1:
             raise ValueError(f"entry {k}'s explains repeats step {step}")
+    if min(steps) != entry["first"]:
+        raise ValueError(
+            f"entry {k}, a key idea, starts at step {entry['first']} but its first "
+            f"explained step is {min(steps)}; the routine steps before it belong "
+            "to a fill entry ahead of it"
+        )
 
 
 def _entry(k, entry, board, size):

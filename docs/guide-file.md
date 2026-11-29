@@ -40,6 +40,10 @@ A **key idea** entry:
   being drawn, whether they come before or after the explained ones, and
   listed under the idea in a collapsed "Also in this stretch", in lines
   as a fill's list writes them. Omitted, the idea explains its whole run.
+  The lowest explained step is the run's `first`: routine steps that come
+  before a key move belong to a fill entry ahead of the idea, so a key idea
+  never opens with routine steps. Routine steps after the explained ones may
+  stay in the run.
 - `marks` (optional): extra marks drawn on the idea's grid, each an object
   with a `type` and cells named as `r<row>c<column>`:
   `{"type": "arrow", "from": "r1c1", "to": "r2c2"}`,
@@ -119,6 +123,8 @@ an earlier run left is removed. The guide file:
 - skips, repeats or reorders a step, or reaches past the record's last step;
 - flags more than one break-in;
 - explains a step outside its own run, or repeats one, or gives an empty list;
+- has a key idea whose lowest explained step is not its `first`, so routine
+  steps open the idea. The message names the entry and the step;
 - has a mark of another type, a field the type does not take, or a cell
   outside the grid;
 - has a supposition that is not an object with `assume`, `forces` and
