@@ -28,7 +28,9 @@ top. The `/solve-guide` skill writes the guide file, so without `--guide` the
 command still checks and searches but writes no guide, and says so. A
 `guide.html` an earlier run left is removed as soon as this run writes
 anything, or when it refuses the guide file, so the directory never holds a
-guide drawn from another step record or guide file. An
+guide drawn from another step record or guide file. `--grids <dir>` (it needs
+`--guide`) also writes `<dir>/grids.json`, the requests for the grids of the
+guide (`guide_grids`), and removes an earlier one the same way. An
 `--image` path that exists is written into the HTML relative to the output
 directory; a URL, or a path not found, is written as given.
 
@@ -61,6 +63,7 @@ from pathlib import Path
 
 from sudoku_kit import (
     guide_file,
+    guide_grids,
     guide_html,
     rules_file,
     step_search,
@@ -122,14 +125,26 @@ def main(argv=None):
     parser.add_argument(
         "--guide", help="the guide file to draw, as the /solve-guide skill writes it"
     )
+    parser.add_argument(
+        "--grids",
+        type=Path,
+        help="a directory to write grids.json into: the grid requests of --guide",
+    )
     args = parser.parse_args(argv)
     path = args.output / "steps.json"
     page_path = args.output / "guide.html"
+    grids_path = None if args.grids is None else args.grids / "grids.json"
     try:
+        if args.grids is not None and args.guide is None:
+            raise ValueError("--grids is given with no --guide")
         rules = _read(args.input)
         hint = _hint(args)
         named = guide_html.constraint_names(rules, args.named)
-        guide = None if args.guide is None else _guide(args.guide, rules, page_path)
+        guide = (
+            None
+            if args.guide is None
+            else _guide(args.guide, rules, [page_path, grids_path])
+        )
         record = step_search.load_record(path)
         search = step_search.Search(rules, record, path, args.proof_limit)
         if hint is not None:
@@ -144,6 +159,8 @@ def main(argv=None):
     image = _image_src(args.image, args.output)
     args.output.mkdir(parents=True, exist_ok=True)
     page_path.unlink(missing_ok=True)
+    if grids_path is not None:
+        grids_path.unlink(missing_ok=True)
     _write(args.output / "rules.json", rules)
     _write(args.output / "checks.json", checks)
     (args.output / "render.html").write_text(guide_html.plain_page(rules, image))
@@ -186,22 +203,30 @@ def main(argv=None):
         return code
     try:
         page = guide_html.guide_page(rules, record, guide, image)
+        grids = (
+            None if grids_path is None else guide_grids.requests(rules, record, guide)
+        )
     except ValueError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 2
     page_path.write_text(page)
+    if grids_path is not None:
+        args.grids.mkdir(parents=True, exist_ok=True)
+        _write(grids_path, grids)
     return code
 
 
-def _guide(path, rules, page_path):
+def _guide(path, rules, stale):
     """The guide file at `path` as JSON parses it, refused before the search
     when it cannot be read or its shape is wrong whatever the step record
-    holds; a refusal removes `page_path`, the guide.html an earlier run drew."""
+    holds; a refusal removes the files of `stale` (None skipped), the
+    guide.html and grids.json an earlier run drew."""
     try:
         guide = rules_file.read_json(path)
         guide_file.parse(rules, guide)
     except ValueError as e:
-        page_path.unlink(missing_ok=True)
+        for old in filter(None, stale):
+            old.unlink(missing_ok=True)
         raise ValueError(f"guide file {path}: {e}") from e
     return guide
 
