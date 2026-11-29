@@ -45,27 +45,26 @@ A **key idea** entry:
   before a key move belong to a fill entry ahead of the idea, so a key idea
   never opens with routine steps. Routine steps after the explained ones may
   stay in the run.
-- `marks` (optional): extra marks drawn on the idea's grid, each an object
+- `marks` (optional): extra marks drawn on both of the idea's grids, each an object
   with a `type` and cells named as `r<row>c<column>`:
   `{"type": "arrow", "from": "r1c1", "to": "r2c2"}`,
   `{"type": "circle", "cell": "r1c1"}`,
   `{"type": "label", "cell": "r1c1", "text": "pair"}` and
-  `{"type": "highlight", "cell": "r1c1"}`. A label never prints over a pencil
-  mark: in a cell that draws pencil marks it takes the widest run of empty
-  pencil-mark spots in one row, squeezed to fit. When every spot is drawn it
-  goes into the widest empty run of the top row of spots of the cell below,
-  else the bottom row of the cell above; when neither has room the guide is
-  refused.
+  `{"type": "highlight", "cell": "r1c1"}`. An arrow is a line with an
+  arrowhead between the two cell centres, a circle an overlay with a red
+  border, a label small grey text along the top edge of its cell (never
+  SudokuPad's digit blue), and a highlight colours its cell, over the move's
+  own shading.
 - `supposition` (optional): the idea argues "suppose this cell were X". An
   object with `assume`, `forces` and `breaks`. `assume` is `{"cell": "r1c1",
   "digit": 4}`, a digit the idea's explained steps eliminate. `forces` is a
   list of `{"cell", "digit"}` in the order the assumption forces them (it may
   be empty). `breaks` is a non-empty list of the cells where the assumption
-  clashes. The library draws a second grid beside the idea's own with no
-  pencil marks: the givens, the assumed and forced digits in their own
-  colour, the forced ones numbered in order, and the clash cells circled.
-  Every digit drawn must be among the candidates in its cell in the idea's
-  before grid.
+  clashes. The library draws a third grid on a row of its own under the
+  idea's before and after, with no pencil marks: the assumed digit entered in
+  a cell coloured `7`, each forced digit entered with its place in the order
+  as a corner mark, and the clash cells coloured `2`. Every digit drawn must
+  be among the candidates in its cell in the idea's before grid.
 - `early_removals` (optional): digits the idea's words rule out before the
   step record does, a list of `{"cell": "r1c2", "digits": [4]}`, each a cell
   and a non-empty list of digits 1 to the board size. Each digit must be a
@@ -106,6 +105,8 @@ loudly rather than going missing from the page.
     are shaded.
   - A grid draws candidates as centre marks only in the cells the move uses or
     changes. Every other cell shows its placed digit or stays blank.
+  - A supposition's grid sits on its own row under before and after. It draws
+    no candidates.
   - Routine steps appear as a change in no grid. The routine steps after the
     move, and any fill entries between the ideas, show up in the next idea's
     before grid.
@@ -118,14 +119,22 @@ loudly rather than going missing from the page.
 
 `solve-guide --guide <file> --grids <dir>` writes `<dir>/grids.json`, a list
 with one request per grid in page order: the starting grid, each key idea's
-before and after, and the stuck point when the record ends stuck. A request is
-`{"id", "actions"}`. `actions` are the SudokuPad action strings that draw the
+before and after (then its supposition's grid when it has one), and the stuck
+point when the record ends stuck. A request is `{"id", "actions",
+"cosmetics"}`. `actions` are the SudokuPad action strings that draw the
 grid: `sl:<cell>` selects a cell, `vl:<digit>` places a digit, `cd:<digit>`
 adds a centre mark, `co:<colour>` shades it and `ds` deselects. A given is the
 puzzle's own and is not drawn. Cells come in row order, a cell's centre marks
-in ascending order, so equal states give equal actions. `id` is a hash of the
-actions, so equal states give equal ids. Before grids shade used cells with
-solver colour `q` and after grids shade changed cells with `8`.
+in ascending order, so equal states give equal actions. `cosmetics` is
+`{"lines": [...], "overlays": [...]}` in SudokuPad's puzzle field shapes,
+empty when the idea has no arrow, circle or label: cells are `[row, column]`
+from 0, a cell's centre at +0.5. `id` is a hash of the actions and the
+cosmetics together, so grids that differ only in their marks get different
+ids. Before grids shade used cells with solver colour `q` and after grids
+shade changed cells with `8`; a highlight mark's cell takes colour `5` on
+both. A supposition's grid enters the assumed digit with colour `7`, enters
+each forced digit with its order as a corner mark (`pm:<n>`) and colours the
+clash cells `2`.
 `--grids` and `--guide` go together: either alone exits 2. A refused guide file
 removes the `grids.json` an earlier run left.
 
@@ -157,9 +166,10 @@ an earlier run left is removed. The guide file:
 - has a supposition that is not an object with `assume`, `forces` and
   `breaks`, names a cell outside the grid or a digit outside 1 to the board
   size, or has an empty `breaks`;
-- has a supposition whose assumed digit the idea's explained steps do not
-  eliminate, or that draws a digit which is not a candidate in its cell in
-  the idea's before grid. The message names the cell and digit;
+- has a supposition that draws a digit which is not a candidate in its cell
+  in the idea's before grid (the candidates before its first step, less every
+  earlier idea's early removals), or whose assumed digit the idea's explained
+  steps do not eliminate. The message names the key idea, cell and digit;
 - has an early removal that is not an object with `cell` and `digits`, names
   a cell outside the grid, or has an empty `digits` or a digit outside 1 to
   the board size;
@@ -167,10 +177,7 @@ an earlier run left is removed. The guide file:
   idea's steps and the early removals before it, is the cell's solution
   digit, or falls in a cell whose solution digit neither the rules file nor
   the step record gives. The message names the key idea, its entry, the cell
-  and the digit;
-- has a label with no room: every pencil-mark spot in its cell is drawn, and
-  neither the cell below's top row nor the cell above's bottom row has an
-  empty run for it. The message names the label's text and cell.
+  and the digit.
 
 Without `--guide` the command still checks the rules file and runs the
 search, but it writes no guide, removes a `guide.html` an earlier run left,

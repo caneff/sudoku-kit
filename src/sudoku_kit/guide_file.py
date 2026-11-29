@@ -12,7 +12,9 @@ guide)` also refuses one that skips, repeats or reorders a step of `record`,
 or reaches past its last step, and a key idea's early removal (#147) that is
 not a candidate after the idea's steps and the early removals before it, or
 that is the cell's solution digit (`_known_solution`), naming the key idea,
-cell and digit. Both return the guide with its cell names read
+cell and digit, and a supposition (#162) whose assumed digit its explained
+steps do not eliminate or that draws a digit not among the candidates of its
+cell in the idea's before grid. Both return the guide with its cell names read
 as (row, column) cells: each mark's `from`, `to` or `cell`, and a supposition
 as `{"assume": (cell, digit), "forces": [(cell, digit)], "breaks": [cell]}`,
 and `early_removals` as a list of (cell, digit) pairs in file order.
@@ -22,6 +24,7 @@ import itertools
 import re
 
 from sudoku_kit import rules_file, step_search
+from sudoku_kit.guide_state import eliminations, less
 
 VERSION = 1
 ENTRY_FIELDS = {
@@ -297,10 +300,33 @@ def _known_solution(rules, final):
     return known
 
 
+def _check_supposition(record, before, held, key, entry):
+    """Refuse, naming the cell and digit, a supposition whose assumed digit
+    the idea's explained steps do not eliminate, or that draws a digit which
+    is not a candidate in its cell in the idea's before grid `held`."""
+    sup = entry["supposition"]
+    explained = entry.get("explains") or range(entry["first"], entry["last"] + 1)
+    for cell, digit in [sup["assume"], *sup["forces"]]:
+        if digit not in held[cell]:
+            raise ValueError(
+                f"key idea {key}'s supposition draws {digit} in "
+                f"{rules_file.cell_name(cell)}, but {digit} is not a candidate "
+                "there in the idea's before grid"
+            )
+    cell, digit = sup["assume"]
+    if digit not in eliminations(record, before, explained).get(cell, set()):
+        raise ValueError(
+            f"key idea {key}'s supposition assumes {digit} in "
+            f"{rules_file.cell_name(cell)}, but the idea's explained steps do "
+            "not eliminate it"
+        )
+
+
 def _check_early_removals(rules, record, entries):
     """Refuse, naming the key idea, cell and digit, an early removal that is
     not a candidate after its idea's steps and the early removals before it,
-    or that is the cell's solution digit."""
+    or that is the cell's solution digit; and a supposition that does not
+    hold on the idea's before grid (`_check_supposition`)."""
     before = states(rules, record)
     solution = _known_solution(rules, before[len(record["steps"]) + 1])
     gone, key = {}, 0
@@ -309,6 +335,9 @@ def _check_early_removals(rules, record, entries):
             continue
         key += 1
         after = before[entry["last"] + 1]
+        if "supposition" in entry:
+            held = less(before[entry["first"]], gone)
+            _check_supposition(record, before, held, key, entry)
         for cell, digit in entry.get("early_removals", []):
             name = rules_file.cell_name(cell)
             where = f"key idea {key} (entry {k}) removes {digit} from {name} early"
