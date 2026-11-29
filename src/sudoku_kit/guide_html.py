@@ -88,11 +88,12 @@ section.key { margin: 0.8rem 0; padding: 1.1rem 1.2rem; background: #fff;
   border: 1px solid #e3e6eb; border-radius: 12px;
   box-shadow: 0 1px 2px rgba(20,30,50,0.06), 0 2px 8px rgba(20,30,50,0.05);
   break-inside: avoid; }
-.grids { display: flex; gap: 1.25rem; margin-bottom: 0.8rem; }
+.grids { --gap: 1.25rem; display: flex; gap: var(--gap); margin-bottom: 0.8rem; }
 figure { margin: 0; }
+section.key figure { flex: none; width: calc((100% - var(--gap)) / 2); }
 figcaption { font-size: 8pt; font-weight: 600; color: var(--muted);
   text-align: center; margin-top: 0.35rem; }
-section.key img.grid { width: 16rem; }
+section.key img.grid { width: 100%; }
 .grids.suppose { margin-top: -0.2rem; }
 .eyebrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
 .num { display: inline-flex; min-width: 1.45rem; height: 1.45rem; border-radius: 7px;
