@@ -171,3 +171,38 @@ def test_each_key_idea_grid_is_half_the_card_width_less_the_gap(chromium, media)
         half = (card["row"] - card["gap"]) / 2
         assert card["images"] == pytest.approx([half] * len(card["images"]), abs=1)
         assert half > OLD_GRID_PX
+
+
+LONG_WORDS = tuple(("Because the pair must differ. " * 13).strip() for _ in range(3))
+_SUPPOSE_ROW = (
+    "() => { const card = document.querySelector('section.key');"
+    "const box = el => el.getBoundingClientRect();"
+    "return {card: box(card).height,"
+    "grid: box(card.querySelector('.suppose img.grid')),"
+    "text: box(card.querySelector('.text'))}; }"
+)
+
+
+@pytest.mark.parametrize("media", ["screen", "print"])
+def test_a_supposition_grid_sits_beside_the_words_and_a_long_card_fits_a_page(
+    chromium, media
+):
+    """#173: the supposition grid takes the left half of the row under before
+    and after and the words the right half, so three long paragraphs no
+    longer push the card past one A4 page."""
+    guide = guide_file(
+        fill_entry(1, 1),
+        key_entry(2, 4, paragraphs=LONG_WORDS, explains=[2, 3], supposition=SUPPOSE),
+        key_entry(5, 5),
+        fill_entry(6, 6),
+    )
+    width, height = A4_CONTENT_PX
+    page = chromium.new_page(viewport={"width": width, "height": height})
+    page.set_content(build_page(RULES, RECORD, guide))
+    page.emulate_media(media=media)
+    row = page.evaluate(_SUPPOSE_ROW)
+    page.close()
+
+    assert row["text"]["left"] >= row["grid"]["right"]
+    assert row["text"]["top"] == pytest.approx(row["grid"]["top"], abs=1)
+    assert row["card"] <= height
