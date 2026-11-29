@@ -23,7 +23,10 @@ What a grid shows (`docs/guide-file.md`):
   removals of the ideas before it taken off. Its used cells, the cells of the
   constraints its explained steps name, take solver colour `q`.
 - after(k) is before(k) less what the explained steps and the idea's own early
-  removals remove. Its changed cells, those the explained steps claim and the
+  removals remove, except that a cell an explained step claims shows the
+  record's candidates for it at the end of the idea's run (less the early
+  removals), so a routine step that narrowed it first does not leave a pair
+  beside the placed digit. Its changed cells, those the explained steps claim and the
   early removals touch, take solver colour `8`. The idea's unexplained steps
   are left out, so they first show in before(k + 1).
 - A mark of the idea is drawn on both its grids, as are the arrows along a
@@ -204,8 +207,13 @@ def _idea(rules, registry, entry, held, record):
         marks += claimed
     removed = eliminations(record, held, explained)
     start = held[entry["first"]]
+    end = held[entry["last"] + 1]
+    claimed = {
+        tuple(step["claim"]["cell"]) for step in steps if "cell" in step["claim"]
+    }
     after = {
-        cell: digits - removed.get(cell, set()) - added.get(cell, set())
+        cell: (end[cell] if cell in claimed else digits - removed.get(cell, set()))
+        - added.get(cell, set())
         for cell, digits in start.items()
     }
     marked = used | changed
