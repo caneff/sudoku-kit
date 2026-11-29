@@ -94,8 +94,7 @@ section.key figure { flex: none; width: calc((100% - var(--gap)) / 2); }
 figcaption { font-size: 8pt; font-weight: 600; color: var(--muted);
   text-align: center; margin-top: 0.35rem; }
 section.key img.grid { width: 100%; }
-.grids.suppose { margin-top: -0.2rem; align-items: flex-start; }
-.grids.suppose .text { flex: 1; min-width: 0; }
+.grids.suppose { margin-top: -0.2rem; margin-bottom: 0; }
 .eyebrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
 .num { display: inline-flex; min-width: 1.45rem; height: 1.45rem; border-radius: 7px;
   background: var(--blue); color: #fff; align-items: center; justify-content: center;
@@ -631,7 +630,7 @@ def _key_section(entry, key, pictures, steps_also):
     if "suppose" in pictures:
         cell, digit = entry["supposition"]["assume"]
         words = f"Suppose {rules_file.cell_name(cell)} were {digit}"
-        text = (
+        text = (  # the row holding the grid and the words
             '<div class="grids suppose">'
             f"<figure>{_picture(pictures['suppose'], html.escape(words))}"
             f"<figcaption>{html.escape(words)}</figcaption></figure>{text}</div>"

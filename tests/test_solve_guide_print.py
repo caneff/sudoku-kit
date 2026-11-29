@@ -33,6 +33,7 @@ CARDS = 5
 SUPPOSE = {"assume": {"cell": "r1c1", "digit": 4}, "forces": [], "breaks": ["r1c2"]}
 A4_CONTENT_PX = (680, 1009)  # the printable box at 96 dpi, 15 mm margins
 OLD_GRID_PX = 16 * 16  # the fixed 16rem width #171 replaced
+LONG_WORDS = tuple(("Because the pair must differ. " * 13).strip() for _ in range(3))
 CLIP = re.compile(rb"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re\nW\* n")
 FILL = re.compile(rb"([\d.]+) ([\d.]+) ([\d.]+) rg")
 
@@ -42,9 +43,13 @@ def _card_colour(k):
 
 
 def _guide_html():
-    # card 2 argues by supposition: the tallest card shape, three grids on two rows
+    # card 2 argues by supposition with three long paragraphs: the tallest card shape (#173)
     entries = [
-        key_entry(k, k, **({"supposition": SUPPOSE} if k == 2 else {}))
+        key_entry(
+            k,
+            k,
+            **({"supposition": SUPPOSE, "paragraphs": LONG_WORDS} if k == 2 else {}),
+        )
         for k in (1, 2, 3, 4)
     ] + [fill_entry(5, 5), key_entry(6, 6)]
     return build_page(TOY, make_record(*SIX), guide_file(*entries))
@@ -173,7 +178,6 @@ def test_each_key_idea_grid_is_half_the_card_width_less_the_gap(chromium, media)
         assert half > OLD_GRID_PX
 
 
-LONG_WORDS = tuple(("Because the pair must differ. " * 13).strip() for _ in range(3))
 _SUPPOSE_ROW = (
     "() => { const card = document.querySelector('section.key');"
     "const box = el => el.getBoundingClientRect();"
@@ -187,9 +191,8 @@ _SUPPOSE_ROW = (
 def test_a_supposition_grid_sits_beside_the_words_and_a_long_card_fits_a_page(
     chromium, media
 ):
-    """#173: the supposition grid takes the left half of the row under before
-    and after and the words the right half, so three long paragraphs no
-    longer push the card past one A4 page."""
+    """#173: the words sit beside the supposition grid, top-aligned with it,
+    so three long paragraphs no longer push the card past one A4 page."""
     guide = guide_file(
         fill_entry(1, 1),
         key_entry(2, 4, paragraphs=LONG_WORDS, explains=[2, 3], supposition=SUPPOSE),
