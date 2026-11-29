@@ -111,6 +111,17 @@ def test_a_claimed_cell_narrowed_by_a_routine_step_in_the_run_draws_as_the_recor
     assert after["r1c1"] == {"vl": 1, "co": "8"}
 
 
+def test_a_claimed_cell_has_the_ideas_early_removals_taken_off():
+    record = make_record(make_step(["white-a"], (0, 0), [1, 2, 3]))
+    guide = guide_file(
+        key_entry(1, 1, early_removals=[{"cell": "r1c1", "digits": [3]}])
+    )
+
+    after = grid_cells(toy_requests(guide, record)[2])
+
+    assert after["r1c1"]["cd"] == [1, 2]
+
+
 def test_a_cell_no_explained_step_claims_keeps_the_routine_steps_out_of_the_after_grid():
     record = make_record(
         make_step(["white-a"], (0, 0), [1, 2, 3]),

@@ -22,12 +22,12 @@ What a grid shows (`docs/guide-file.md`):
 - before(k) is the candidates before the idea's first step, with the early
   removals of the ideas before it taken off. Its used cells, the cells of the
   constraints its explained steps name, take solver colour `q`.
-- after(k) is before(k) less what the explained steps and the idea's own early
-  removals remove, except that a cell an explained step claims shows the
-  record's candidates for it at the end of the idea's run (less the early
-  removals), so a routine step that narrowed it first does not leave a pair
-  beside the placed digit. Its changed cells, those the explained steps claim and the
-  early removals touch, take solver colour `8`. The idea's unexplained steps
+- after(k) is before(k) less the idea's own early removals, except that a
+  cell an explained step's cell claim names shows the record's candidates for
+  it at the end of the idea's run (less the early removals), so a routine step
+  that narrowed it first does not leave a pair beside the placed digit. Its
+  changed cells, those the explained steps claim and the early removals touch,
+  take solver colour `8`. The idea's unexplained steps
   are left out, so they first show in before(k + 1).
 - A mark of the idea is drawn on both its grids, as are the arrows along a
   chain claim and the circles round an `either` claim its explained steps
@@ -55,7 +55,7 @@ import hashlib
 import json
 
 from sudoku_kit import guide_file, rules_file
-from sudoku_kit.guide_state import claim_marks, eliminations, less, stuck_candidates
+from sudoku_kit.guide_state import claim_marks, less, stuck_candidates
 
 USED_COLOUR = "q"
 CHANGED_COLOUR = "8"
@@ -205,15 +205,11 @@ def _idea(rules, registry, entry, held, record):
         cells, claimed = claim_marks(step["claim"])
         changed |= cells
         marks += claimed
-    removed = eliminations(record, held, explained)
     start = held[entry["first"]]
     end = held[entry["last"] + 1]
-    claimed = {
-        tuple(step["claim"]["cell"]) for step in steps if "cell" in step["claim"]
-    }
+    placed = {tuple(step["claim"]["cell"]) for step in steps if "cell" in step["claim"]}
     after = {
-        cell: (end[cell] if cell in claimed else digits - removed.get(cell, set()))
-        - added.get(cell, set())
+        cell: (end[cell] if cell in placed else digits) - added.get(cell, set())
         for cell, digits in start.items()
     }
     marked = used | changed
