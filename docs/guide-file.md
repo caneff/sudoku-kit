@@ -64,8 +64,8 @@ A **key idea** entry:
   "digit": 4}`, a digit the idea's explained steps eliminate. `forces` is a
   list of `{"cell", "digit"}` in the order the assumption forces them (it may
   be empty). `breaks` is a non-empty list of the cells where the assumption
-  clashes. The library draws a third grid on a row of its own under the
-  idea's before and after, with no candidates: the assumed digit entered in
+  clashes. The library draws a third grid in the row under the
+  idea's before and after, beside the idea's words, with no candidates: the assumed digit entered in
   a cell coloured `7`, each forced digit entered with its place in the order
   as small overlay text in the cell's top-left corner, and the clash cells
   coloured `2`. Every digit drawn must be among the candidates in its cell in
@@ -111,8 +111,8 @@ loudly rather than going missing from the page.
   - A grid draws candidates as centre marks only in the cells the move uses or
     changes. Every other cell shows its placed digit or stays blank. An
     outside cell (a clue cell beside the grid) is drawn like any other cell.
-  - A supposition's grid sits on its own row under before and after. It draws
-    no candidates.
+  - A supposition's grid sits in the row under before and after, beside the
+    idea's words. It draws no candidates.
   - Unexplained steps appear as a change in no grid. The unexplained steps
     after the move, and any fill entries between the ideas, show up in the
     next idea's before grid.
