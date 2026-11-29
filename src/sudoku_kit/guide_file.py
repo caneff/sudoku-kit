@@ -267,6 +267,17 @@ def states(rules, record):
     return before
 
 
+def stuck_candidates(stuck):
+    """{cell: digits} the record's `stuck` point ended with, outside cells
+    included."""
+    held = {
+        (r, c): set(digits)
+        for r, row in enumerate(stuck["candidates"])
+        for c, digits in enumerate(row)
+    }
+    return held | {tuple(o["cell"]): set(o["candidates"]) for o in stuck["outside"]}
+
+
 def _known_solution(rules, final):
     """{cell: digit} of the solution as far as it is known: the rules file's
     stored solution, else each cell `final`, the record's last candidates,

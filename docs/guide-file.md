@@ -3,10 +3,11 @@
 The guide file holds every word of a solve guide. The `/solve-guide` skill
 writes it after reading the step record. `solve-guide --guide <file>` checks
 it against the step record and draws it as `guide.html`
-(`sudoku_kit.guide_file` checks it, `sudoku_kit.guide_html` draws it). The
-library draws the grids from the step record, so a grid never shows an
-elimination the search did not prove. The words can still be wrong, but they
-never change what a grid shows.
+(`sudoku_kit.guide_file` checks it, `sudoku_kit.guide_html` draws it). With
+`--grids <dir>` it also writes `<dir>/grids.json`, the requests for the grids
+(`sudoku_kit.guide_grids`, below). The library works every grid out from the
+step record, so a grid never shows an elimination the search did not prove.
+The words can still be wrong, but they never change what a grid shows.
 
 A guide file for a published puzzle is a solution path. Keep it outside
 this repo and never publish it (`AGENTS.md`). The example below is for an
@@ -35,9 +36,9 @@ A **key idea** entry:
 - `break_in` (optional): `true` on the break-in. At most one entry has it;
   the library shows the break-in label on that entry.
 - `explains` (optional): a non-empty list of the step numbers in the run that
-  the idea explains. The grid strikes out and marks only those steps. The
-  run's other steps are taken off the idea's starting candidates without
-  being drawn, whether they come before or after the explained ones, and
+  the idea explains. The idea's before and after grids differ by only those
+  steps. The run's other steps, the routine ones, appear as a change in no
+  grid: their effect first shows in the next idea's before grid. They are
   listed under the idea in a collapsed "Also in this stretch", in lines
   as a fill's list writes them. Omitted, the idea explains its whole run.
   The lowest explained step is the run's `first`: routine steps that come
@@ -63,7 +64,8 @@ A **key idea** entry:
   clashes. The library draws a second grid beside the idea's own with no
   pencil marks: the givens, the assumed and forced digits in their own
   colour, the forced ones numbered in order, and the clash cells circled.
-  Every digit drawn must be among the idea's starting candidates in its cell.
+  Every digit drawn must be among the candidates in its cell in the idea's
+  before grid.
 - `early_removals` (optional): digits the idea's words rule out before the
   step record does, a list of `{"cell": "r1c2", "digits": [4]}`, each a cell
   and a non-empty list of digits 1 to the board size. Each digit must be a
@@ -71,9 +73,9 @@ A **key idea** entry:
   removals before it (this idea's earlier ones and every earlier idea's)
   already taken off, and must not be the cell's solution digit: the rules
   file's stored `solution` (or `solution_outside`) when it has one, else the
-  digit the step record solves the cell to. The idea's grid strikes them out
-  as it strikes its explained steps' removals and marks their cells as
-  changed; every later grid, the stuck-point grid included, starts without
+  digit the step record solves the cell to. The idea's after grid is without
+  them, as it is without its explained steps' removals, and shades their cells
+  as changed; every later grid, the stuck-point grid included, starts without
   them, so a later step that removes the same digit draws nothing for it.
 
 A **fill** entry:
@@ -93,20 +95,39 @@ loudly rather than going missing from the page.
 
 ## What the library draws
 
-- A key idea is one card, never split across a printed page: its grid about
-  16rem wide on top and its text below, so about 1 to 2 print per A4 page. The
-  grid shows the idea's starting candidates: those before the run's first
-  step, less what the run's unexplained steps remove (none when it has no
-  `explains`), each digit's pencil mark in the same spot in every cell. It
-  strikes out what the explained steps remove (grey, with a red slash) and
-  marks the
-  cells those steps use or change. It also strikes out the idea's early
-  removals and marks their cells, and starts without every earlier idea's. It draws candidates only in marked cells.
-  Every other cell shows its placed digit or stays blank.
+- A key idea is one card, never split across a printed page. It shows two
+  grids, before and after its move, then its text. Nothing is struck out: a
+  grid shows placed digits and the candidates that remain.
+  - **Before** is the state before the run's first step, less every earlier
+    idea's early removals. The cells the idea's explained steps use are
+    shaded.
+  - **After** is before less what the explained steps and the idea's own early
+    removals remove. The cells those steps claim and the early removals touch
+    are shaded.
+  - A grid draws candidates as centre marks only in the cells the move uses or
+    changes. Every other cell shows its placed digit or stays blank.
+  - Routine steps appear as a change in no grid. The routine steps after the
+    move, and any fill entries between the ideas, show up in the next idea's
+    before grid.
 - A fill stretch is its sentence over the list of step lines, collapsed
   behind a "Show all N steps" button.
 - The page opens with the title, the original image when given, the rules
   text and the starting grid. A stuck record ends with the stuck-point grid.
+
+## Grid requests
+
+`solve-guide --guide <file> --grids <dir>` writes `<dir>/grids.json`, a list
+with one request per grid in page order: the starting grid, each key idea's
+before and after, and the stuck point when the record ends stuck. A request is
+`{"id", "actions"}`. `actions` are the SudokuPad action strings that draw the
+grid: `sl:<cell>` selects a cell, `vl:<digit>` places a digit, `cd:<digit>`
+adds a centre mark, `co:<colour>` shades it and `ds` deselects. A given is the
+puzzle's own and is not drawn. Cells come in row order, a cell's centre marks
+in ascending order, so equal states give equal actions. `id` is a hash of the
+actions, so equal states give equal ids. Before grids shade used cells with
+solver colour `q` and after grids shade changed cells with `8`.
+`--grids` needs `--guide`. A refused guide file removes the `grids.json` an
+earlier run left.
 
 ## Refusals
 
@@ -131,8 +152,8 @@ an earlier run left is removed. The guide file:
   `breaks`, names a cell outside the grid or a digit outside 1 to the board
   size, or has an empty `breaks`;
 - has a supposition whose assumed digit the idea's explained steps do not
-  eliminate, or that draws a digit which is not among the idea's starting
-  candidates in its cell. The message names the cell and digit;
+  eliminate, or that draws a digit which is not a candidate in its cell in
+  the idea's before grid. The message names the cell and digit;
 - has an early removal that is not an object with `cell` and `digits`, names
   a cell outside the grid, or has an empty `digits` or a digit outside 1 to
   the board size;

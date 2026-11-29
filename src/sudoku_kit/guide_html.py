@@ -954,13 +954,7 @@ def _key_section(rules, entry, record, before, early, *, key, entry_number):
 def _stuck(rules, stuck, early):
     """The stuck point: the candidates the search ended with, less `early`,
     the guide's early removals, on one grid."""
-    held = {
-        (r, c): set(digits)
-        for r, row in enumerate(stuck["candidates"])
-        for c, digits in enumerate(row)
-    }
-    held |= {tuple(o["cell"]): set(o["candidates"]) for o in stuck["outside"]}
-    held = _less(held, early)
+    held = _less(guide_file.stuck_candidates(stuck), early)
     why = (
         f"{stuck['timeouts']} proofs ran out of time"
         if stuck.get("timeouts")
