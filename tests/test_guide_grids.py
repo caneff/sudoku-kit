@@ -95,6 +95,46 @@ def test_an_unexplained_steps_removal_is_in_the_next_before_grid_not_the_after_g
     assert before_second["r1c2"]["cd"] == [1, 2, 3]
 
 
+def test_a_claimed_cell_narrowed_by_a_routine_step_in_the_run_draws_as_the_record_leaves_it():
+    # step 2 (routine, inside the run) takes 4 off r1c1; step 3 (explained)
+    # places 1 there. The after grid shows the 1 alone, not the pair 1, 4.
+    record = make_record(
+        make_step(["white-a"], (0, 1), [1, 2, 3]),
+        make_step(["white-a"], (0, 0), [1, 2, 3]),
+        make_step(["white-a"], (0, 0), [1]),
+    )
+    guide = guide_file(key_entry(1, 3, explains=[1, 3]))
+
+    before, after = (grid_cells(r) for r in toy_requests(guide, record)[1:])
+
+    assert before["r1c1"]["cd"] == [1, 2, 3, 4]
+    assert after["r1c1"] == {"vl": 1, "co": "8"}
+
+
+def test_a_claimed_cell_has_the_ideas_early_removals_taken_off():
+    record = make_record(make_step(["white-a"], (0, 0), [1, 2, 3]))
+    guide = guide_file(
+        key_entry(1, 1, early_removals=[{"cell": "r1c1", "digits": [3]}])
+    )
+
+    after = grid_cells(toy_requests(guide, record)[2])
+
+    assert after["r1c1"]["cd"] == [1, 2]
+
+
+def test_a_cell_no_explained_step_claims_keeps_the_routine_steps_out_of_the_after_grid():
+    record = make_record(
+        make_step(["white-a"], (0, 0), [1, 2, 3]),
+        make_step(["white-a"], (0, 1), [1, 2, 3]),
+        make_step(["white-a"], (0, 0), [1]),
+    )
+    guide = guide_file(key_entry(1, 3, explains=[1, 3]))
+
+    after = grid_cells(toy_requests(guide, record)[2])
+
+    assert after["r1c2"]["cd"] == [1, 2, 3, 4]
+
+
 def test_early_removals_carry_into_every_later_grid():
     plain = toy_requests(two_ideas())
     early = toy_requests(

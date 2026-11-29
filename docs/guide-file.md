@@ -37,7 +37,10 @@ A **key idea** entry:
   the library shows the break-in label on that entry.
 - `explains` (optional): a non-empty list of the step numbers in the run that
   the idea explains. The idea's before and after grids differ by only those
-  steps. The run's other steps, its unexplained steps, appear as a change in
+  steps, except that the cell of an explained step's cell claim shows the record's
+  candidates for it at the end of the run (less the early removals), so a
+  routine step that narrowed it first leaves no pair beside a placed digit.
+  The run's other steps, its unexplained steps, appear as a change in
   no grid: their effect first shows in the next idea's before grid. They are
   listed under the idea in a collapsed "Also in this stretch", in lines
   as a fill's list writes them. Omitted, the idea explains its whole run.
