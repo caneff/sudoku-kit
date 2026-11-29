@@ -32,7 +32,7 @@ RECORD = make_record(*SIX)
 
 
 def _grid(request):
-    """{cell name: {"vl": digit, "cd": [digits], "co": colour}} of a request's
+    """{cell name: {"vl": digit, "cd" / "pm": [digits], "co": colour}} of a request's
     actions, each action applying to the cell selected before it."""
     cells, here = {}, None
     for action in request["actions"]:
@@ -41,8 +41,8 @@ def _grid(request):
             here = cells.setdefault(arg, {})
         elif kind == "vl":
             here["vl"] = int(arg)
-        elif kind == "cd":
-            here.setdefault("cd", []).append(int(arg))
+        elif kind in ("cd", "pm"):
+            here.setdefault(kind, []).append(int(arg))
         elif kind == "co":
             here["co"] = arg
         else:
@@ -75,7 +75,7 @@ def test_one_request_per_grid_in_page_order():
     # the starting grid, each idea's before and after
     assert len(requests) == 5
     assert requests[0]["actions"] == []
-    assert all(set(r) == {"id", "actions"} for r in requests)
+    assert all(set(r) == {"id", "actions", "cosmetics"} for r in requests)
 
 
 def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():

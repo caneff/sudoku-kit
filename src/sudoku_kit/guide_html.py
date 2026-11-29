@@ -27,7 +27,8 @@ for `plain_page`, the import check's side-by-side.
 The library numbers key ideas 1..N in file order and shows the break-in label
 on the flagged one; every other word is the skill's. A key idea is one card,
 never split across a printed page: its before and after pictures side by
-side, then its number badge, heading and paragraphs, so about 1 to 2 print
+side, then its supposition picture on a row of its own when it argues one,
+then its number badge, heading and paragraphs, so about 1 to 2 print
 per A4 page. A key idea's routine steps after its explained ones are listed
 in a collapsed "Also in this stretch".
 
@@ -54,7 +55,6 @@ from sudoku_kit.guide_file import join_words, plural, states
 from sudoku_kit.guide_state import claim_marks
 
 CELL = 48
-LABEL_CHAR = 7.2  # a label letter's width at 12px bold, about 0.6em
 LINE_COLOURS = {
     "thermo": "#999",
     "slow_thermo": "#999",
@@ -92,6 +92,7 @@ figure { margin: 0; }
 figcaption { font-size: 8pt; font-weight: 600; color: var(--muted);
   text-align: center; margin-top: 0.35rem; }
 section.key img.grid { width: 16rem; }
+.grids.suppose { margin-top: -0.2rem; }
 .eyebrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
 .num { display: inline-flex; min-width: 1.45rem; height: 1.45rem; border-radius: 7px;
   background: var(--blue); color: #fff; align-items: center; justify-content: center;
@@ -611,10 +612,25 @@ def _picture(png, alt):
     return f'<img class="grid" src="data:image/png;base64,{data}" alt="{alt}">'
 
 
-def _key_section(entry, key, before, after, steps_also):
+def _supposition_words(sup):
+    cell, digit = sup["assume"]
+    return f"Suppose {rules_file.cell_name(cell)} were {digit}"
+
+
+def _key_section(entry, key, pictures, steps_also):
     """Key idea `key` as one card: its before and after pictures side by
-    side, then its number badge, the break-in label when flagged, its heading
-    and its paragraphs."""
+    side, its supposition picture on a row of its own when it has one, then
+    its number badge, the break-in label when flagged, its heading and its
+    paragraphs. `pictures` is the PNGs in request order."""
+    before, after, *suppose = pictures
+    row = ""
+    if suppose:
+        words = _supposition_words(entry["supposition"])
+        row = (
+            '<div class="grids suppose">'
+            f"<figure>{_picture(suppose[0], html.escape(words))}"
+            f"<figcaption>{html.escape(words)}</figcaption></figure></div>"
+        )
     tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
     parts = [
         f'<section class="key" data-key="{key}" '
@@ -623,7 +639,7 @@ def _key_section(entry, key, before, after, steps_also):
         f"<figure>{_picture(before, f'key idea {key}, before')}"
         "<figcaption>Before</figcaption></figure>"
         f"<figure>{_picture(after, f'key idea {key}, after')}"
-        "<figcaption>After</figcaption></figure></div>",
+        f"<figcaption>After</figcaption></figure></div>{row}",
         f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
         f'<span class="kicker">Key idea {key}</span>{tag}</div>'
         f"<h2>{html.escape(entry['heading'])}</h2>",
@@ -674,7 +690,9 @@ def guide_page(rules, record, guide, images, image=None):
             if also
             else ""
         )
-        body.append(_key_section(entry, keys, next(pictures), next(pictures), details))
+        count = 3 if "supposition" in entry else 2
+        shown = [next(pictures) for _ in range(count)]
+        body.append(_key_section(entry, keys, shown, details))
     if record.get("stuck"):
         why = (
             f"{record['stuck']['timeouts']} proofs ran out of time"
