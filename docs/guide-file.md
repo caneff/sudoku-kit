@@ -65,8 +65,8 @@ A **key idea** entry:
   idea's before and after, with no candidates: the assumed digit entered in
   a cell coloured `7`, each forced digit entered with its place in the order
   as small overlay text in the cell's top-left corner, and the clash cells
-  coloured `2`. Every digit drawn must
-  be among the candidates in its cell in the idea's before grid.
+  coloured `2`. Every digit drawn must be among the candidates in its cell in
+  the idea's before grid.
 - `early_removals` (optional): digits the idea's words rule out before the
   step record does, a list of `{"cell": "r1c2", "digits": [4]}`, each a cell
   and a non-empty list of digits 1 to the board size. Each digit must be a

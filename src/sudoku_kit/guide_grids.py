@@ -65,6 +65,7 @@ ARROW_THICKNESS = 4
 ARROW_HEAD = 0.3  # in cells
 LABEL_SIZE = 12  # units of a 64-unit cell, under a centre mark's 19.2
 LABEL_ROW = 0.18  # in cells from the cell's top edge
+ORDER_ROW = 0.18  # in cells from the cell's top edge, an order number's centre
 ORDER_COLUMN = 0.2  # in cells from the cell's left edge, an order number's centre
 PNG_START = b"\x89PNG\r\n\x1a\n"
 PNG_END = b"IEND\xaeB`\x82"  # the IEND chunk's type and CRC: a whole file ends so
@@ -165,7 +166,7 @@ def _supposition(rules, sup):
     for place, (forced, digit) in enumerate(sup["forces"], 1):
         placed[forced] = ([f"vl:{digit}"], None)
         overlays.append(
-            _overlay_text(str(place), forced[0] + LABEL_ROW, forced[1] + ORDER_COLUMN)
+            _overlay_text(str(place), forced[0] + ORDER_ROW, forced[1] + ORDER_COLUMN)
         )
     for clash in sup["breaks"]:
         placed[clash] = (placed.get(clash, ([], None))[0], CLASH_COLOUR)
