@@ -179,8 +179,6 @@ def test_each_key_idea_draws_its_grid_above_its_text_and_never_splits():
     card = _rules(css, "section.key")
     assert "break-inside: avoid" in card
     assert "display: flex" not in card or "flex-direction: column" in card
-    width = re.search(r"width:\s*([\d.]+)rem", _rules(css, "section.key img.grid"))
-    assert width and 15 <= float(width.group(1)) <= 17
 
 
 def test_the_break_in_label_shows_on_the_flagged_idea_only():
@@ -398,9 +396,10 @@ def test_no_step_line_of_a_diagonal_dots_guide_shows_a_bare_clue_id(
     assert not [s for s in lines if "region" in s]
 
 
-def test_outside_clue_cells_start_empty_on_every_grid(tmp_path):
+def test_outside_clue_cells_start_empty_in_the_render_and_the_starting_grid(tmp_path):
     """Nextdoor (000N2S): the four skyscraper digits are the solver's to find,
-    so the render and every step grid draw nothing in those cells."""
+    so the render and the starting grid draw nothing in those cells. A step
+    grid draws an outside cell like any other (`test_guide_grids.py`, #170)."""
     out = tmp_path / "out"
     main([str(SKYSCRAPER), str(out), "--max-steps", "0"])
     rules = json.loads((out / "rules.json").read_text())
@@ -418,14 +417,7 @@ def test_outside_clue_cells_start_empty_on_every_grid(tmp_path):
     main([str(SKYSCRAPER), str(out), "--max-steps", "1"])
     record = json.loads((out / "steps.json").read_text())
     guide = _guide(_key(1, len(record["steps"])))
-    selected = [
-        a[3:]
-        for r in guide_grids.requests(rules, record, guide)
-        for a in r["actions"]
-        if a.startswith("sl:")
-    ]
-    assert selected
-    assert all(re.fullmatch(r"r[1-4]c[1-4]", cell) for cell in selected)
+    assert guide_grids.requests(rules, record, guide)[0]["actions"] == []
 
 
 def test_the_command_line_writes_a_plain_render_beside_the_original(tmp_path):

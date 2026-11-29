@@ -51,10 +51,34 @@ def test_the_supposition_grid_has_the_assumed_forced_and_clash_cells_only():
 
     assert grid == {
         "r1c1": {"vl": 4, "co": "7"},
-        "r1c2": {"vl": 3, "pm": [1], "co": "2"},
-        "r2c1": {"vl": 2, "pm": [2]},
+        "r1c2": {"vl": 3, "co": "2"},
+        "r2c1": {"vl": 2},
         "r2c2": {"co": "2"},
     }
+
+
+def test_each_forced_digits_order_is_overlay_text_in_its_cells_top_left_corner():
+    # a corner mark hides under an entered value in SudokuPad, so the order is
+    # overlay text, the field shape a label uses (#169)
+    request = toy_requests(_supposed())[3]
+
+    assert request["cosmetics"]["lines"] == []
+    first, second = request["cosmetics"]["overlays"]
+    for overlay, text, (row, column) in ((first, "1", (0, 1)), (second, "2", (1, 0))):
+        assert overlay["text"] == text
+        assert row < overlay["center"][0] < row + 0.5
+        assert column < overlay["center"][1] < column + 0.5
+        assert overlay["width"] == overlay["height"] == 0
+        assert overlay["fontSize"] and overlay["color"]
+
+
+def test_the_forced_order_is_part_of_the_supposition_grids_id():
+    swapped = SUPPOSE | {"forces": SUPPOSE["forces"][::-1]}
+
+    assert (
+        toy_requests(_supposed())[3]["id"]
+        != toy_requests(_supposed(**swapped))[3]["id"]
+    )
 
 
 def test_a_given_is_the_puzzles_own_and_is_not_drawn_in_a_supposition():

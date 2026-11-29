@@ -64,8 +64,9 @@ A **key idea** entry:
   clashes. The library draws a third grid on a row of its own under the
   idea's before and after, with no candidates: the assumed digit entered in
   a cell coloured `7`, each forced digit entered with its place in the order
-  as a corner mark, and the clash cells coloured `2`. Every digit drawn must
-  be among the candidates in its cell in the idea's before grid.
+  as small overlay text in the cell's top-left corner, and the clash cells
+  coloured `2`. Every digit drawn must be among the candidates in its cell in
+  the idea's before grid.
 - `early_removals` (optional): digits the idea's words rule out before the
   step record does, a list of `{"cell": "r1c2", "digits": [4]}`, each a cell
   and a non-empty list of digits 1 to the board size. Each digit must be a
@@ -105,8 +106,8 @@ loudly rather than going missing from the page.
     removals remove. The cells those steps claim and the early removals touch
     are shaded.
   - A grid draws candidates as centre marks only in the cells the move uses or
-    changes. Every other cell shows its placed digit or stays blank, and an
-    outside cell (a clue cell beside the grid) is never drawn in.
+    changes. Every other cell shows its placed digit or stays blank. An
+    outside cell (a clue cell beside the grid) is drawn like any other cell.
   - A supposition's grid sits on its own row under before and after. It draws
     no candidates.
   - Unexplained steps appear as a change in no grid. The unexplained steps
@@ -138,8 +139,9 @@ marks get different ids, and one puzzle's picture never stands in for
 another's. Before grids shade used cells with solver colour `q` and after
 grids shade changed cells with `8`; a highlight mark's cell adds colour `5`
 on both. A supposition's grid enters the assumed digit with colour `7`, enters
-each forced digit with its order as a corner mark (`pm:<n>`) and colours the
-clash cells `2`.
+each forced digit and writes its order as overlay text in the cell's top-left
+corner (in `cosmetics`; SudokuPad hides a corner mark under an entered value),
+and colours the clash cells `2`.
 `--grids` and `--guide` go together: either alone exits 2. A refused guide file
 removes the `grids.json` an earlier run left.
 

@@ -13,6 +13,8 @@ import zlib
 
 import pytest
 from guide_helpers import (
+    RECORD,
+    RULES,
     SIX,
     TOY,
     build_page,
@@ -20,12 +22,17 @@ from guide_helpers import (
     guide_file,
     key_entry,
     make_record,
+    two_ideas,
 )
 from playwright.sync_api import sync_playwright
 
 A4_POINTS = (595.28, 841.89)
 MARGIN_POINTS = 15 / 25.4 * 72
 CARDS = 5
+# step 2 takes 4 off r1c1
+SUPPOSE = {"assume": {"cell": "r1c1", "digit": 4}, "forces": [], "breaks": ["r1c2"]}
+A4_CONTENT_PX = (680, 1009)  # the printable box at 96 dpi, 15 mm margins
+OLD_GRID_PX = 16 * 16  # the fixed 16rem width #171 replaced
 CLIP = re.compile(rb"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re\nW\* n")
 FILL = re.compile(rb"([\d.]+) ([\d.]+) ([\d.]+) rg")
 
@@ -35,10 +42,11 @@ def _card_colour(k):
 
 
 def _guide_html():
-    entries = [key_entry(k, k) for k in (1, 2, 3, 4)] + [
-        fill_entry(5, 5),
-        key_entry(6, 6),
-    ]
+    # card 2 argues by supposition: the tallest card shape, three grids on two rows
+    entries = [
+        key_entry(k, k, **({"supposition": SUPPOSE} if k == 2 else {}))
+        for k in (1, 2, 3, 4)
+    ] + [fill_entry(5, 5), key_entry(6, 6)]
     return build_page(TOY, make_record(*SIX), guide_file(*entries))
 
 
@@ -135,3 +143,31 @@ def test_collapsed_lists_show_on_screen_and_vanish_in_print(printed):
     _, on_screen, in_print = printed
     assert on_screen and set(on_screen) != {"none"}
     assert set(in_print) == {"none"}
+
+
+_GRID_WIDTHS = (
+    "() => [...document.querySelectorAll('section.key')].map(card => ({"
+    "row: card.querySelector('.grids').getBoundingClientRect().width,"
+    "gap: parseFloat(getComputedStyle(card.querySelector('.grids')).columnGap),"
+    "images: [...card.querySelectorAll('img.grid')]"
+    ".map(img => img.getBoundingClientRect().width)}))"
+)
+
+
+@pytest.mark.parametrize("media", ["screen", "print"])
+def test_each_key_idea_grid_is_half_the_card_width_less_the_gap(chromium, media):
+    """#171: before, after and a supposition's grid each take half the row's
+    width less the gap, so a row of centre marks stays readable."""
+    guide = two_ideas(supposition=SUPPOSE)
+    width, height = A4_CONTENT_PX
+    page = chromium.new_page(viewport={"width": width, "height": height})
+    page.set_content(build_page(RULES, RECORD, guide))
+    page.emulate_media(media=media)
+    cards = page.evaluate(_GRID_WIDTHS)
+    page.close()
+
+    assert [len(c["images"]) for c in cards] == [3, 2]
+    for card in cards:
+        half = (card["row"] - card["gap"]) / 2
+        assert card["images"] == pytest.approx([half] * len(card["images"]), abs=1)
+        assert half > OLD_GRID_PX

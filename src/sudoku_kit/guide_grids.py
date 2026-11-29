@@ -33,12 +33,15 @@ What a grid shows (`docs/guide-file.md`):
   along the top edge of its cell, and a `highlight` adds the cell colour
   `HIGHLIGHT_COLOUR` beside the move's own shading.
 - A supposition grid draws no candidates: the assumed digit entered in a cell
-  coloured `7`, each forced digit entered with its place in the order as a
-  corner mark (`pm:<n>`), and the clash cells coloured `2`.
+  coloured `7`, each forced digit entered with its place in the order as small
+  overlay text in the cell's top-left corner (SudokuPad hides a corner mark
+  under an entered value), and the clash cells coloured `2`.
 - The stuck point is the candidates the search ended with, less every early
   removal, in every cell it has not solved and has narrowed; a cell still
   holding every digit is left blank.
-- An outside cell (a clue cell beside the grid) is never drawn in.
+- An outside cell (a clue cell beside the grid) is drawn like any other: its
+  entered digit, its centre marks when the move uses or changes it, its
+  colours.
 
 Actions come cell by cell in row order: `sl:<cell>`, its value or its centre
 marks in ascending digit order, its colour, then `ds`, so each cell's actions
@@ -62,6 +65,8 @@ ARROW_THICKNESS = 4
 ARROW_HEAD = 0.3  # in cells
 LABEL_SIZE = 12  # units of a 64-unit cell, under a centre mark's 19.2
 LABEL_ROW = 0.18  # in cells from the cell's top edge
+ORDER_ROW = 0.18  # in cells from the cell's top edge, an order number's centre
+ORDER_COLUMN = 0.2  # in cells from the cell's left edge, an order number's centre
 PNG_START = b"\x89PNG\r\n\x1a\n"
 PNG_END = b"IEND\xaeB`\x82"  # the IEND chunk's type and CRC: a whole file ends so
 
@@ -69,15 +74,11 @@ PNG_END = b"IEND\xaeB`\x82"  # the IEND chunk's type and CRC: a whole file ends 
 def _grid(rules, candidates, marked=None, shaded=None, cosmetics=None):
     """One request. `candidates` is {cell: digits}; `marked`, when given, is
     the cells that draw centre marks, a placed digit drawing everywhere;
-    `shaded` is {cell: [colours]}; `cosmetics` the marks' lines and overlays.
-    Outside cells are skipped."""
+    `shaded` is {cell: [colours]}; `cosmetics` the marks' lines and overlays."""
     shaded = shaded or {}
-    n = rules["size"]
     givens = {tuple(g["cell"]) for g in rules["givens"]}
     actions = []
     for cell in sorted(candidates):
-        if not (0 <= cell[0] < n and 0 <= cell[1] < n):
-            continue
         digits = sorted(candidates[cell])
         here = []
         if cell not in givens and len(digits) == 1:
@@ -136,29 +137,37 @@ def _cosmetics(marks):
             )
         elif kind == "label":
             row, column = mark["cell"]
-            overlays.append(
-                {
-                    "center": [row + LABEL_ROW, column + 0.5],
-                    "width": 0,
-                    "height": 0,
-                    "text": mark["text"],
-                    "fontSize": LABEL_SIZE,
-                    "color": LABEL_GREY,
-                }
-            )
+            overlays.append(_overlay_text(mark["text"], row + LABEL_ROW, column + 0.5))
         elif kind == "highlight":
             colours[mark["cell"]] = HIGHLIGHT_COLOUR
     return {"lines": lines, "overlays": overlays}, colours
 
 
+def _overlay_text(text, row, column):
+    """A zero-size overlay of `text` centred at ([row], [column]) in cells."""
+    return {
+        "center": [row, column],
+        "width": 0,
+        "height": 0,
+        "text": text,
+        "fontSize": LABEL_SIZE,
+        "color": LABEL_GREY,
+    }
+
+
 def _supposition(rules, sup):
     """The "suppose this cell were X" request: no candidates, the assumed
-    digit in `ASSUMED_COLOUR`, the forced digits numbered in order and the
-    clash cells in `CLASH_COLOUR`."""
+    digit in `ASSUMED_COLOUR`, the forced digits numbered in order (overlay
+    text in the cell's top-left corner, which shows over an entered digit) and
+    the clash cells in `CLASH_COLOUR`."""
     cell, digit = sup["assume"]
     placed = {cell: ([f"vl:{digit}"], ASSUMED_COLOUR)}
+    overlays = []
     for place, (forced, digit) in enumerate(sup["forces"], 1):
-        placed[forced] = ([f"vl:{digit}", f"pm:{place}"], None)
+        placed[forced] = ([f"vl:{digit}"], None)
+        overlays.append(
+            _overlay_text(str(place), forced[0] + ORDER_ROW, forced[1] + ORDER_COLUMN)
+        )
     for clash in sup["breaks"]:
         placed[clash] = (placed.get(clash, ([], None))[0], CLASH_COLOUR)
     actions = []
@@ -167,7 +176,7 @@ def _supposition(rules, sup):
         if colour:
             here = [*here, f"co:{colour}"]
         actions += [f"sl:{rules_file.cell_name(cell)}", *here, "ds"]
-    return _request(rules, actions)
+    return _request(rules, actions, {"lines": [], "overlays": overlays})
 
 
 def _shading(cells, colour, highlights):
