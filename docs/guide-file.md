@@ -169,6 +169,8 @@ an earlier run left is removed. The guide file:
 
 - is not JSON, or is not an object with `version` 1 (the integer) and an
   `entries` list;
+- has a top-level field other than `version` and `entries`. The message lists
+  the unknown ones;
 - has an entry of another type, a field the type does not take, a missing
   field, or a field of the wrong kind;
 - skips, repeats or reorders a step, or reaches past the record's last step;

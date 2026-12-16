@@ -27,6 +27,7 @@ from sudoku_kit import rules_file, step_search
 from sudoku_kit._guide_state import eliminations, less
 
 VERSION = 1
+TOP_FIELDS = {"version", "entries"}
 ENTRY_FIELDS = {
     "key": (
         {"heading", "paragraphs"},
@@ -246,6 +247,9 @@ def parse(rules, guide):
         raise ValueError(
             f"the guide file has version {version!r}; only version {VERSION} is read"
         )
+    unknown = set(guide) - TOP_FIELDS
+    if unknown:
+        raise ValueError(f"the guide file has unknown fields {sorted(unknown)}")
     entries = guide.get("entries")
     if not isinstance(entries, list):
         raise ValueError("the guide file has no entries list")
