@@ -26,10 +26,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/sudoku_kit"]
 
-# A module whose name starts with an underscore is private to its parent
-# package: only that package and what is under it may import it. Every other
-# module is an entry point. `tests` is a root package so a test's imports are
-# checked too.
+# `tests` is a root package so a test's imports are checked too.
 [tool.importlinter]
 root_packages = ["sudoku_kit", "tests"]
 

@@ -39,7 +39,7 @@ def lint(tree):
     return done.returncode, done.stdout + done.stderr
 
 
-def add_import(path, line):
+def append_line(path, line):
     path.parent.mkdir(exist_ok=True)
     with path.open("a") as file:
         file.write(f"\n{line}\n")
@@ -53,9 +53,9 @@ def test_the_tree_as_it_stands_keeps_the_contract(tree):
 
 def test_a_private_module_imported_from_outside_its_package_breaks_it(tree):
     package = tree / "src" / "sudoku_kit" / "probe"
-    add_import(package / "__init__.py", "")
-    add_import(package / "_secret.py", "")
-    add_import(
+    append_line(package / "__init__.py", "")
+    append_line(package / "_secret.py", "")
+    append_line(
         tree / "src" / "sudoku_kit" / "solve_guide.py",
         "from sudoku_kit.probe import _secret",
     )
@@ -65,7 +65,7 @@ def test_a_private_module_imported_from_outside_its_package_breaks_it(tree):
 
 
 def test_a_test_importing_a_private_module_breaks_it(tree):
-    add_import(
+    append_line(
         tree / "tests" / "test_cell_list.py", "from sudoku_kit import _guide_state"
     )
     code, output = lint(tree)
