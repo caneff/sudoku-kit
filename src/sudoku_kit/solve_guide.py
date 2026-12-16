@@ -97,6 +97,11 @@ def _read(source):
         puzzle = sudokupad_codec.read_puzzle(source)
     except RuntimeError as e:
         raise ValueError(f"SudokuPad's loader failed on {source[:60]!r}: {e}") from e
+    except (OSError, UnicodeDecodeError) as e:
+        # Only a link file: a fetch's TimeoutError is an OSError too, and exits 5.
+        if not source.endswith((".txt", ".scl")):
+            raise
+        raise ValueError(f"cannot read {source}: {e}") from e
     return sudokupad_import.rules_file(puzzle)
 
 
