@@ -18,6 +18,7 @@ from guide_helpers import (
     RULES,
     SIX,
     TOY,
+    build_page,
     fill_entry,
     grid_cells,
     guide_file,
@@ -400,3 +401,52 @@ def test_an_outside_cell_that_is_narrowed_shows_centre_marks_above_the_grid():
 
     assert grid_cells(after)["r0c4"] == {"cd": [3, 4], "co": "8"}
     assert grid_cells(before)["r0c4"]["co"] == "q"
+
+
+def test_a_mark_supposition_or_early_removal_can_name_a_cell_left_of_or_above_the_grid():
+    # column 0 is the cell left of column 1, row 0 the cell above row 1 (#180)
+    entry = key_entry(
+        1,
+        1,
+        marks=[{"type": "arrow", "from": "r3c0", "to": "r0c4"}],
+        supposition={
+            "assume": {"cell": "r3c0", "digit": 2},
+            "forces": [{"cell": "r0c4", "digit": 3}],
+            "breaks": ["r0c4"],
+        },
+        early_removals=[{"cell": "r0c4", "digits": [1]}],
+    )
+
+    (read,) = guide_file_module.parse(OUTSIDE_RULES, guide_file(entry))["entries"]
+
+    assert read["marks"] == [{"type": "arrow", "from": (2, -1), "to": (-1, 3)}]
+    assert read["supposition"] == {
+        "assume": ((2, -1), 2),
+        "forces": [((-1, 3), 3)],
+        "breaks": [(-1, 3)],
+    }
+    assert read["early_removals"] == [((-1, 3), 1)]
+
+
+def test_the_grids_and_the_page_write_an_outside_cells_name_back():
+    record = make_record(make_step(["sky-row"], (2, -1), [1]))
+    supposition = {
+        "assume": {"cell": "r3c0", "digit": 2},
+        "forces": [],
+        "breaks": ["r0c4"],
+    }
+    guide = guide_file(key_entry(1, 1, supposition=supposition))
+
+    suppose = guide_grids.requests(OUTSIDE_RULES, record, guide)[3]
+    page = build_page(OUTSIDE_RULES, record, guide)
+
+    assert grid_cells(suppose) == {"r3c0": {"vl": 2, "co": "7"}, "r0c4": {"co": "2"}}
+    assert "Suppose r3c0 were 2" in page
+
+
+@pytest.mark.parametrize("name", ["r0c0", "r0c1", "r1c0"])
+def test_a_row_or_column_0_name_on_no_cell_is_refused_as_outside_the_grid(name):
+    entry = key_entry(1, 1, marks=[{"type": "circle", "cell": name}])
+
+    with pytest.raises(ValueError, match=f"{name}, outside the grid"):
+        guide_file_module.parse(OUTSIDE_RULES, guide_file(entry))

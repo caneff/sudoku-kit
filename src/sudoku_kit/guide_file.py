@@ -41,7 +41,8 @@ MARK_CELLS = {
     "highlight": ("cell",),
 }
 SUPPOSITION_FIELDS = {"assume", "forces", "breaks"}
-CELL_NAME = re.compile(r"r([1-9][0-9]*)c([1-9][0-9]*)")
+# row or column 0 names the outside cell above a column or left of a row
+CELL_NAME = re.compile(r"r(0|[1-9][0-9]*)c(0|[1-9][0-9]*)")
 
 
 def join_words(words):
