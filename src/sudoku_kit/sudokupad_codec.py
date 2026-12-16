@@ -10,9 +10,10 @@ body (a `ctc` or f-puzzles link, a compact JS-literal body from a SudokuMaker or
 Penpa import) goes through SudokuPad's own `PuzzleLoader`, run in `node` over
 app files taken from a recording of the app (`sudokupad_loader.js`), because
 SudokuPad is not open source. The recording is a HAR file at `$SUDOKUPAD_HAR`,
-else `~/.cache/sudokupad-art/sudokupad.har`; sudokupad-art's
-`render_real.js --record` writes it. A missing node or recording is a
-`RuntimeError`, the environment's, never a bad link.
+else `${XDG_CACHE_HOME:-~/.cache}/sudokupad-scripts/live/sudokupad.har`, the one
+recording sudokupad-scripts' live harness and sudokupad-render keep fresh; this
+module only reads it. A missing node or recording is a `RuntimeError`, the
+environment's, never a bad link.
 
 A short id is resolved with one GET of `https://sudokupad.app/api/puzzle/<id>`.
 Only the decode lives here: the drawing helpers, build runner and `save` stay
@@ -52,8 +53,9 @@ class Decoded(typing.NamedTuple):
 def default_har():
     """Where the recording of SudokuPad's app is read from; the one place the
     path is chosen, and handed to the loader on its command line."""
+    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
     return os.environ.get("SUDOKUPAD_HAR") or str(
-        Path.home() / ".cache" / "sudokupad-art" / "sudokupad.har"
+        Path(cache) / "sudokupad-scripts" / "live" / "sudokupad.har"
     )
 
 

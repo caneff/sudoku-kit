@@ -3,8 +3,8 @@
 //   echo -n "<fpuz…|ctc…|scl…>" | node sudokupad_loader.js <hosts-json> <har-file>   prints the puzzle as JSON
 //
 // `PuzzleLoader.parsePuzzleData(id)` is SudokuPad's own conversion of an encoded body (`scl`, `ctc`, `fpuz`,
-// `fpuzzles`) into puzzle JSON. The app files come from a recording of the app (a HAR file that sudokupad-art's
-// `render_real.js --record` writes), never from this
+// `fpuzzles`) into puzzle JSON. The app files come from a recording of the app (a HAR file that sudokupad-scripts'
+// live harness and sudokupad-render keep fresh), never from this
 // repo, because SudokuPad is not open source. `<hosts-json>` is the JSON list of the app's hostnames, whose
 // entries the recording is searched for; `<har-file>` is the recording's path, which sudokupad_codec.default_har
 // chooses, so the default path lives in that one place.
@@ -21,7 +21,7 @@ const vm = require('vm');
 const APP_FILES = ['puzpatcher.bundle.js', 'puzzleloader.js'];
 
 function requireHar(file) {
-  if (!fs.existsSync(file)) throw new Error(`no recording of SudokuPad's app at ${file}: record one first with sudokupad-art's render_real.js --record`);
+  if (!fs.existsSync(file)) throw new Error(`no recording of SudokuPad's app at ${file}: sudokupad-scripts' live harness records it`);
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
