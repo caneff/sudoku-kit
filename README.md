@@ -72,6 +72,9 @@ and grid-hunts. Neither imports the step prover.
 - `sudoku_kit.uniqueness`: `check_uniqueness`, which reports `unique`,
   `not_unique`, `infeasible`, `timeout` or `invalid`.
 
+A module whose name starts with an underscore is private: only its own package
+imports it, tests included, and import-linter fails the gate on any other import.
+
 A timeout is never read as a proof: `solve_unique` and `has_second_solution`
 raise `TimeoutError`, and `check_uniqueness` reports `timeout`.
 
@@ -92,5 +95,5 @@ it to the latest `main`.
 
 ## Develop
 
-`just check` runs ruff, the uv lock check and the tests. It needs only `uv`, and runs on Python
+`just check` runs ruff, the uv lock check, import-linter and the tests. It needs only `uv`, and runs on Python
 3.11, the floor, which `.python-version` pins. CI runs it on 3.11 and 3.14.

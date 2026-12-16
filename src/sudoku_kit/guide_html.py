@@ -52,8 +52,8 @@ import base64
 import html
 
 from sudoku_kit import guide_file, guide_grids, rules_file
+from sudoku_kit._guide_state import claim_marks
 from sudoku_kit.guide_file import join_words, plural, states
-from sudoku_kit.guide_state import claim_marks
 
 CELL = 48
 LINE_COLOURS = {

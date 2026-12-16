@@ -55,7 +55,7 @@ import hashlib
 import json
 
 from sudoku_kit import guide_file, rules_file
-from sudoku_kit.guide_state import claim_marks, less, stuck_candidates
+from sudoku_kit._guide_state import claim_marks, less, stuck_candidates
 
 USED_COLOUR = "q"
 CHANGED_COLOUR = "8"
