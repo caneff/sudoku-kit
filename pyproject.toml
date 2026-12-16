@@ -12,6 +12,7 @@ solve-deductions = "sudoku_kit.deduction_lines:main"
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.17",
     "playwright>=1.65.2",
     "pytest",
     "ruff",
@@ -24,6 +25,14 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sudoku_kit"]
+
+# `tests` is a root package so a test's imports are checked too.
+[tool.importlinter]
+root_packages = ["sudoku_kit", "tests"]
+
+[[tool.importlinter.contracts]]
+name = "Private modules are imported only from within their package"
+type = "private_modules"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

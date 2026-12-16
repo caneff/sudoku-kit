@@ -7,6 +7,7 @@ suites=(
   "uv run ruff format --check"
   "uv run shellcheck --severity=error tests/all.sh"
   "uv lock --check"
+  "uv run lint-imports --no-cache"
   "uv run pytest -q"
 )
 

@@ -24,7 +24,7 @@ import itertools
 import re
 
 from sudoku_kit import rules_file, step_search
-from sudoku_kit.guide_state import eliminations, less
+from sudoku_kit._guide_state import eliminations, less
 
 VERSION = 1
 ENTRY_FIELDS = {
