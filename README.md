@@ -24,8 +24,9 @@ and grid-hunts. Neither imports the step prover.
   or a file holding one stands for; `decode` also returns the form the link carried. A short
   id is resolved with one GET of `sudokupad.app/api/puzzle/<id>`. A plain `scl` body decodes
   in Python; the other forms run SudokuPad's own loader in `node` over a recording of the app
-  (`$SUDOKUPAD_HAR`, else `~/.cache/sudokupad-art/sudokupad.har`), so they need `node` and
-  that recording.
+  (`$SUDOKUPAD_HAR`, else `${XDG_CACHE_HOME:-~/.cache}/sudokupad-scripts/live/sudokupad.har`,
+  which sudokupad-scripts' live harness and sudokupad-render keep fresh), so they need `node`
+  and that recording.
 - `sudoku_kit.step_prover`: `prove`, which reports whether a step's claim
   (`Chain`, `Place` or `Either`) is `proved` from its named constraints,
   `refuted` with a witness, `contradictory` or `timeout`. `irreducible`
@@ -58,7 +59,7 @@ and grid-hunts. Neither imports the step prover.
   grid in that directory; without `--guide`, no guide is written. `--hint`/`--named` add a checked step and `--image`
   puts the original beside the render. Exit codes are in its docstring: 0
   done, 1 a check failed, 2 unreadable input or a refused guide file, 3
-  stuck, 4 a hint not proved, 5 a time limit, 6 grid images missing.
+  stuck, 4 a hint refuted or not provable, 5 a time limit, 6 grid images missing.
 - `sudoku_kit.deduction_lines`: `uv run solve-deductions <output directory>`
   prints a `solve-guide` run's step record as one line per deduction (its
   steps, what each cell loses or is and what it has left, and its constraints

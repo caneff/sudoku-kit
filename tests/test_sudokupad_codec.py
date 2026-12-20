@@ -370,3 +370,29 @@ def test_a_metadata_object_the_puzzle_has_wins_and_only_five_names_hoist(stub_ap
         "foglight: r1c1",
         "title: not metadata",
     ]
+
+
+SHARED_HAR = Path("sudokupad-scripts") / "live" / "sudokupad.har"
+
+
+@pytest.mark.parametrize(
+    "xdg, cache_home", [("xdg", "xdg"), (None, ".cache"), ("", ".cache")]
+)
+def test_the_default_recording_is_the_shared_one_in_the_cache_home(
+    xdg, cache_home, tmp_path, monkeypatch
+):
+    monkeypatch.delenv("SUDOKUPAD_HAR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if xdg is None:
+        monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    else:
+        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / xdg) if xdg else "")
+
+    assert sudokupad_codec.default_har() == str(tmp_path / cache_home / SHARED_HAR)
+
+
+def test_sudokupad_har_wins_over_the_cache_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("SUDOKUPAD_HAR", str(tmp_path / "mine.har"))
+
+    assert sudokupad_codec.default_har() == str(tmp_path / "mine.har")

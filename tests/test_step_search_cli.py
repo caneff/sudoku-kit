@@ -284,6 +284,17 @@ def test_a_wrong_hint_is_refuted_with_a_witness_and_not_recorded(stuck, capsys):
     assert json.loads((out / "steps.json").read_text()) == before
 
 
+def test_a_hint_whose_proof_times_out_is_no_verdict_not_unproved(stuck, capsys):
+    out, before = stuck
+    capsys.readouterr()
+
+    code = _hint(out, HINT, *HINT_NAMED, extra=("--proof-limit", "0"))
+
+    assert code == 5
+    assert "hint: timeout" in capsys.readouterr().out
+    assert json.loads((out / "steps.json").read_text()) == before
+
+
 def test_a_hint_naming_an_unknown_constraint_is_refused(stuck, capsys):
     out, before = stuck
     code = _hint(out, HINT, "row 99")

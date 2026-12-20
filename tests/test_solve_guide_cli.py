@@ -1092,3 +1092,28 @@ def test_a_knight_rule_over_a_holed_board_pairs_only_cells_of_the_board():
     holes = {tuple(h) for h in rules["holes"]}
     assert knights
     assert all(tuple(cell) not in holes for c in knights for cell in c["cells"])
+
+
+@pytest.mark.parametrize("name", ["puzzle.txt", "puzzle.scl"])
+@pytest.mark.parametrize("content", [None, b"scl\xff\xfe"], ids=["missing", "not-utf8"])
+def test_a_link_file_that_cannot_be_read_exits_2_naming_it(
+    name, content, tmp_path, capsys
+):
+    path = tmp_path / name
+    if content is not None:
+        path.write_bytes(content)
+
+    assert main([str(path), str(tmp_path / "out")]) == 2
+    assert f"cannot read {path}" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_short_link_fetch_that_times_out_still_exits_5(tmp_path, monkeypatch, capsys):
+    def time_out(url, timeout=None):
+        raise TimeoutError
+
+    monkeypatch.setattr("urllib.request.urlopen", time_out)
+
+    assert main(["og8j5c3tiw", str(tmp_path / "out")]) == 5
+    assert "og8j5c3tiw" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
