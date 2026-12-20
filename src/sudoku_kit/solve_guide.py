@@ -52,8 +52,10 @@ Exit codes:
   record, or whose supposition or early removals do not fit it, is refused
   after the search: every file but `guide.html` and `grids.json` is written.
 - 3: the search is stuck: no claim proved and no proof timed out.
-- 4: a hint was not proved.
-- 5: a time limit stopped it before a verdict: the uniqueness check timed out
+- 4: a hint was refuted or is not provable from the named constraints (a
+  timed-out proof is not included: it is 5).
+- 5: a time limit stopped it before a verdict: a hint's proof hit
+  `--proof-limit` (raise it), the uniqueness check timed out
   (`checks.json` says so; nothing is searched), the stored-solution check or
   proving the step record again timed out (nothing is written), or the search
   found no step but some proof timed out (`steps.json` holds the stuck point
@@ -198,7 +200,7 @@ def main(argv=None):
             print(f"hint: {result.status}")
             if result.witness:
                 print(f"witness: {rules_file.witness_words(result.witness)}")
-            return 4
+            return 5 if result.status == "timeout" else 4
     outcome = search.run(args.max_steps)
     steps = record["steps"]
     hard = sum(step["hard"] for step in steps)
