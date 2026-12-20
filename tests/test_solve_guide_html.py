@@ -534,8 +534,18 @@ def test_a_guide_file_that_is_not_json_is_refused_before_anything_is_written(
     assert not out.exists()
 
 
-def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(tmp_path, capsys):
-    path = _guide_file(tmp_path, {"version": 2, "entries": []})
+@pytest.mark.parametrize(
+    ("guide", "named"),
+    [
+        ({"version": 2, "entries": []}, "version 2"),
+        ({"version": 1, "entries": [], "titel": "x"}, "unknown fields ['titel']"),
+    ],
+    ids=["version", "top-level-field"],
+)
+def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(
+    tmp_path, capsys, guide, named
+):
+    path = _guide_file(tmp_path, guide)
     out = tmp_path / "out"
 
     assert (
@@ -551,7 +561,7 @@ def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(tmp_path, 
         )
         == 2
     )
-    assert "version 2" in capsys.readouterr().err
+    assert named in capsys.readouterr().err
     assert not out.exists()
 
 
