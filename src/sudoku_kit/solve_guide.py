@@ -95,15 +95,15 @@ def _read(source):
             f"{source} is neither SudokuPad puzzle JSON (no cells) nor a rules "
             "file (no size)"
         )
+    if source.endswith((".txt", ".scl")):
+        try:  # a link file: its own read failing is the input's fault, exit 2
+            Path(source).read_text()
+        except (OSError, UnicodeDecodeError) as e:
+            raise ValueError(f"cannot read {source}: {e}") from e
     try:
         puzzle = sudokupad_codec.read_puzzle(source)
     except RuntimeError as e:
         raise ValueError(f"SudokuPad's loader failed on {source[:60]!r}: {e}") from e
-    except (OSError, UnicodeDecodeError) as e:
-        # Only a link file: a fetch's TimeoutError is an OSError too, and exits 5.
-        if not source.endswith((".txt", ".scl")):
-            raise
-        raise ValueError(f"cannot read {source}: {e}") from e
     return sudokupad_import.rules_file(puzzle)
 
 

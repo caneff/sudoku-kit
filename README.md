@@ -59,7 +59,7 @@ and grid-hunts. Neither imports the step prover.
   grid in that directory; without `--guide`, no guide is written. `--hint`/`--named` add a checked step and `--image`
   puts the original beside the render. Exit codes are in its docstring: 0
   done, 1 a check failed, 2 unreadable input or a refused guide file, 3
-  stuck, 4 a hint not proved, 5 a time limit, 6 grid images missing.
+  stuck, 4 a hint refuted or not provable, 5 a time limit, 6 grid images missing.
 - `sudoku_kit.deduction_lines`: `uv run solve-deductions <output directory>`
   prints a `solve-guide` run's step record as one line per deduction (its
   steps, what each cell loses or is and what it has left, and its constraints

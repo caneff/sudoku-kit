@@ -1104,7 +1104,7 @@ def test_a_link_file_that_cannot_be_read_exits_2_naming_it(
         path.write_bytes(content)
 
     assert main([str(path), str(tmp_path / "out")]) == 2
-    assert str(path) in capsys.readouterr().err
+    assert f"cannot read {path}" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
 
 
