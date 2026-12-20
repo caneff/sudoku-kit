@@ -290,6 +290,11 @@ def test_a_guide_file_that_does_not_fit_the_record_is_refused_naming_why(
         ({"version": True, "entries": []}, r"version True.*1"),
         ({"version": 1.0, "entries": []}, r"version 1\.0.*1"),
         ({"version": 1}, r"entries"),
+        (
+            _guide(_fill(1, 6)) | {"titel": "x", "entires": []},
+            r"guide file.*unknown fields \['entires', 'titel'\]",
+        ),
+        ({"version": 1, "entires": []}, r"unknown fields \['entires'\]"),
         (_guide({"type": "note", "first": 1, "last": 6}), r"entry 1.*type 'note'"),
         (_guide(_fill(1, 6) | {"heading": "x"}), r"entry 1.*heading"),
         (_guide(_key(1, 6) | {"paragraphs": "one"}), r"entry 1.*paragraphs"),
@@ -303,6 +308,8 @@ def test_a_guide_file_that_does_not_fit_the_record_is_refused_naming_why(
         "bool-version",
         "float-version",
         "no-entries",
+        "unknown-top-field",
+        "misspelt-entries",
         "bad-type",
         "unknown-field",
         "bad-paragraphs",
@@ -527,8 +534,18 @@ def test_a_guide_file_that_is_not_json_is_refused_before_anything_is_written(
     assert not out.exists()
 
 
-def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(tmp_path, capsys):
-    path = _guide_file(tmp_path, {"version": 2, "entries": []})
+@pytest.mark.parametrize(
+    ("guide", "named"),
+    [
+        ({"version": 2, "entries": []}, "version 2"),
+        ({"version": 1, "entries": [], "titel": "x"}, "unknown fields ['titel']"),
+    ],
+    ids=["version", "top-level-field"],
+)
+def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(
+    tmp_path, capsys, guide, named
+):
+    path = _guide_file(tmp_path, guide)
     out = tmp_path / "out"
 
     assert (
@@ -544,7 +561,7 @@ def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(tmp_path, 
         )
         == 2
     )
-    assert "version 2" in capsys.readouterr().err
+    assert named in capsys.readouterr().err
     assert not out.exists()
 
 

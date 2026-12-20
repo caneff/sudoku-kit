@@ -57,7 +57,11 @@ A **key idea** entry:
   arrowhead between the two cell centres, a circle an overlay with a red
   border, a label small grey text along the top edge of its cell (never
   SudokuPad's digit blue), and a highlight adds a colour to its cell beside
-  the move's own shading. A chain claim's arrows and an `either` claim's
+  the move's own shading. An outside cell (a clue cell beside the grid) is
+  named the same way, one row or column past the grid: row 0 is above row 1,
+  column 0 left of column 1, and on a 4x4 row or column 5 is below or right
+  of it (`r3c0`, `r0c4`, `r5c1`). Marks, `supposition` and `early_removals`
+  take these names. A chain claim's arrows and an `either` claim's
   circles among the explained steps are drawn the same way.
 - `supposition` (optional): the idea argues "suppose this cell were X". An
   object with `assume`, `forces` and `breaks`. `assume` is `{"cell": "r1c1",
@@ -165,6 +169,8 @@ an earlier run left is removed. The guide file:
 
 - is not JSON, or is not an object with `version` 1 (the integer) and an
   `entries` list;
+- has a top-level field other than `version` and `entries`. The message lists
+  the unknown ones;
 - has an entry of another type, a field the type does not take, a missing
   field, or a field of the wrong kind;
 - skips, repeats or reorders a step, or reaches past the record's last step;

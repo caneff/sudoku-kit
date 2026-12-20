@@ -27,6 +27,7 @@ from sudoku_kit import rules_file, step_search
 from sudoku_kit._guide_state import eliminations, less
 
 VERSION = 1
+TOP_FIELDS = {"version", "entries"}
 ENTRY_FIELDS = {
     "key": (
         {"heading", "paragraphs"},
@@ -41,7 +42,8 @@ MARK_CELLS = {
     "highlight": ("cell",),
 }
 SUPPOSITION_FIELDS = {"assume", "forces", "breaks"}
-CELL_NAME = re.compile(r"r([1-9][0-9]*)c([1-9][0-9]*)")
+# row or column 0 names the outside cell above a column or left of a row
+CELL_NAME = re.compile(r"r(0|[1-9][0-9]*)c(0|[1-9][0-9]*)")
 
 
 def join_words(words):
@@ -245,6 +247,9 @@ def parse(rules, guide):
         raise ValueError(
             f"the guide file has version {version!r}; only version {VERSION} is read"
         )
+    unknown = set(guide) - TOP_FIELDS
+    if unknown:
+        raise ValueError(f"the guide file has unknown fields {sorted(unknown)}")
     entries = guide.get("entries")
     if not isinstance(entries, list):
         raise ValueError("the guide file has no entries list")
