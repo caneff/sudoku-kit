@@ -19,7 +19,7 @@ import base64
 import json
 import re
 
-from guide_helpers import BOARD, guide_for, png
+from guide_helpers import BOARD, drawings, guide_for, png, write_base
 
 from sudoku_kit.solve_guide import main
 
@@ -66,14 +66,20 @@ def test_a_guide_is_built_from_sudokupad_grids_before_and_after(tmp_path, capsys
     # --guide alone is refused
     assert main(argv) == 2
 
-    # first run: every grid is a request, the page waits for its PNGs
+    # first run: SudokuPad is asked for one render, the page waits for it
     capsys.readouterr()
     assert main([*argv, "--grids", str(grids)]) == 6
-    requests = json.loads((grids / "grids.json").read_text())
-    ids = [r["id"] for r in requests]
+    sent = json.loads((grids / "grids.json").read_text())
+    ids = [r["id"] for r in sent]
     missing = capsys.readouterr().out.split("missing grid images:")[1].split()
-    assert missing == list(dict.fromkeys(ids))
+    assert missing == ids and len(ids) == 1
+    assert (sent[0]["actions"], sent[0]["cosmetics"]) == (
+        [],
+        {"lines": [], "overlays": []},
+    )
     assert not (out / "guide.html").exists()
+    # the six grids the page draws over it
+    requests = drawings(BOARD, record, _guide(record))
     start, before1, after1, suppose, before2, after2 = (
         _cells(r["actions"]) for r in requests
     )
@@ -125,24 +131,22 @@ def test_a_guide_is_built_from_sudokupad_grids_before_and_after(tmp_path, capsys
 
     # the same state gives the same ids
     assert main([*argv, "--grids", str(grids)]) == 6
-    assert json.loads((grids / "grids.json").read_text()) == requests
+    assert json.loads((grids / "grids.json").read_text()) == sent
 
-    # every PNG present: the page embeds each, before and after side by side
-    pictures = {grid_id: png(k * 40) for k, grid_id in enumerate(dict.fromkeys(ids))}
-    for grid_id, data in pictures.items():
-        (grids / f"{grid_id}.png").write_bytes(data)
+    # the base image, its viewBox and board.json present: one image, six grids
+    write_base(grids, sent[0], shade=40)
     assert main([*argv, "--grids", str(grids)]) == 0
     page = (out / "guide.html").read_text()
-    for data in pictures.values():
-        assert base64.b64encode(data).decode() in page
-    assert page.count("data:image/png;base64,") == len(ids)
-    assert "<svg" not in page.split("</header>", 1)[-1]
+    assert page.count(base64.b64encode(png(40)).decode()) == 1
+    assert page.count("data:image/png;base64,") == 1
+    assert page.count('<svg class="board"') == 6
+    assert page.count("<img") == 0
 
-    # one missing again: no page, the code names just that id
-    (grids / f"{ids[3]}.png").unlink()
+    # the base image gone again: no page, the code names its id
+    (grids / f"{ids[0]}.png").unlink()
     capsys.readouterr()
     assert main([*argv, "--grids", str(grids)]) == 6
-    assert capsys.readouterr().out.split()[-1] == ids[3]
+    assert capsys.readouterr().out.split()[-1] == ids[0]
     assert not (out / "guide.html").exists()
 
 

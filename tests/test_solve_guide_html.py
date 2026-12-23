@@ -169,12 +169,11 @@ def test_each_key_idea_draws_its_grid_above_its_text_and_never_splits():
         inside = page.elements[at(section) : end]
         divs = [e[1]["class"] for e in inside if e[0] == "div"]
         assert divs[:2] == ["grids", "text"]
-        pictures = [e for e in inside if e[0] == "img"]
-        assert [e[1]["alt"] for e in pictures] == [
+        pictures = [e for e in inside if e[0] == "svg"]
+        assert [e[1]["aria-label"] for e in pictures] == [
             f"key idea {k + 1}, before",
             f"key idea {k + 1}, after",
         ]
-        assert len({e[1]["src"] for e in pictures}) == 2
     css = _stylesheet()
     card = _rules(css, "section.key")
     assert "break-inside: avoid" in card
@@ -254,7 +253,11 @@ def test_every_rule_types_constraint_is_named_by_its_cells_and_never_its_id(rule
 
 def test_the_page_fetches_no_font_and_falls_back_to_sans_serif():
     css = _stylesheet()
-    assert "@import" not in css and "url(" not in css
+    assert "@import" not in css
+    # the one font is the Roboto subset, carried in the page (#204)
+    assert re.findall(r"url\(([^)]*)\)", css) == [
+        re.search(r'url\(("data:font/woff2;base64,[^"]*")\)', css).group(1)
+    ]
     assert re.search(r"font-family:[^;]*sans-serif;", _rules(css, "body"))
 
 
@@ -339,7 +342,7 @@ def test_the_page_opens_with_the_title_the_rules_text_and_the_starting_grid():
     heading, text, start = (
         page.find("h1"),
         page.find("p", "rules"),
-        page.find("img", "grid")[0],
+        page.find("svg", "board")[0],
     )
     assert [e[2] for e in heading] == ["Toy dots"]
     assert [e[2] for e in text] == [rules["rules_text"]]
@@ -352,7 +355,7 @@ def test_the_page_opens_with_the_title_the_rules_text_and_the_starting_grid():
         < page.elements.index(start)
         < first_key
     )
-    assert start[1]["alt"] == "the starting grid"
+    assert start[1]["aria-label"] == "the starting grid"
 
 
 def test_without_an_image_the_page_shows_none():
@@ -380,7 +383,9 @@ def test_a_stuck_guide_ends_with_the_picture_of_the_stuck_point(
 
     stuck = page.find("section", "stuck")
     assert len(stuck) == 1
-    assert [e[1]["alt"] for e in page.find("img", "grid")][-1] == "the stuck point"
+    assert [e[1]["aria-label"] for e in page.find("svg", "board")][-1] == (
+        "the stuck point"
+    )
     assert page.elements.index(stuck[0]) > page.elements.index(
         page.find("div", "fill")[0]
     )

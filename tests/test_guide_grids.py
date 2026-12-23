@@ -1,7 +1,7 @@
-"""The grid requests a guide needs (spec #158): `solve-guide --guide --grids`
-writes `grids.json`, one request per grid in page order, each a content-hash
-`id` and the SudokuPad `actions` that draw it. The board is the made-up 4x4
-`TOY`; the step record is `SIX`.
+"""The grids a guide needs (specs #158 and #204): every grid in page order is a
+content-hash `id` and the SudokuPad `actions` that draw it, and `solve-guide
+--guide --grids` writes `grids.json` with just the base image, the puzzle with
+no marks. The board is the made-up 4x4 `TOY`; the step record is `SIX`.
 
 Blind to: SudokuPad itself. Nothing here renders an action, so whether
 `sl:`, `vl:`, `cd:` and `co:` draw what they are meant to is sudokupad-render's
@@ -19,6 +19,7 @@ from guide_helpers import (
     SIX,
     TOY,
     build_page,
+    drawings,
     fill_entry,
     grid_cells,
     guide_file,
@@ -26,8 +27,9 @@ from guide_helpers import (
     make_record,
     make_step,
     png,
-    toy_requests,
+    toy_drawings,
     two_ideas,
+    write_base,
 )
 
 from sudoku_kit import guide_file as guide_file_module
@@ -36,7 +38,7 @@ from sudoku_kit.solve_guide import main
 
 
 def test_one_request_per_grid_in_page_order():
-    requests = toy_requests(two_ideas())
+    requests = toy_drawings(two_ideas())
 
     # the starting grid, each idea's before and after
     assert len(requests) == 5
@@ -45,7 +47,7 @@ def test_one_request_per_grid_in_page_order():
 
 
 def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():
-    before = grid_cells(toy_requests(two_ideas())[1])
+    before = grid_cells(toy_drawings(two_ideas())[1])
 
     # white-a's cells, row 2 and column 3 are used; the idea changes r1c1 and r2c3
     used = {"r1c1", "r1c2", "r2c1", "r2c2", "r2c3", "r2c4"}
@@ -58,7 +60,7 @@ def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():
 
 
 def test_an_after_grid_shades_the_cells_the_move_changed():
-    after = grid_cells(toy_requests(two_ideas())[2])
+    after = grid_cells(toy_drawings(two_ideas())[2])
 
     assert {c for c, v in after.items() if v.get("co") == "8"} == {"r1c1", "r2c3"}
     assert after["r1c1"]["cd"] == [1, 2, 3]
@@ -69,7 +71,7 @@ def test_an_after_grid_shades_the_cells_the_move_changed():
 def test_a_placed_digit_is_a_value_and_a_given_is_not_drawn():
     solved = make_record(make_step(["white-a"], (0, 0), [1]))
     rules = RULES | {"givens": [{"cell": [0, 1], "digit": 2}]}
-    before, after = toy_requests(guide_file(key_entry(1, 1)), solved, rules)[1:]
+    before, after = toy_drawings(guide_file(key_entry(1, 1)), solved, rules)[1:]
 
     assert grid_cells(before)["r1c1"] == {"cd": [1, 2, 3, 4], "co": "q"}
     assert grid_cells(after)["r1c1"] == {"vl": 1, "co": "8"}
@@ -88,7 +90,7 @@ def test_an_unexplained_steps_removal_is_in_the_next_before_grid_not_the_after_g
     guide = guide_file(key_entry(1, 2, explains=[1]), key_entry(3, 3))
 
     before_first, after_first, before_second, _ = (
-        grid_cells(r) for r in toy_requests(guide, record)[1:]
+        grid_cells(r) for r in toy_drawings(guide, record)[1:]
     )
 
     assert before_first["r1c2"]["cd"] == [1, 2, 3, 4]
@@ -106,7 +108,7 @@ def test_a_claimed_cell_narrowed_by_a_routine_step_in_the_run_draws_as_the_recor
     )
     guide = guide_file(key_entry(1, 3, explains=[1, 3]))
 
-    before, after = (grid_cells(r) for r in toy_requests(guide, record)[1:])
+    before, after = (grid_cells(r) for r in toy_drawings(guide, record)[1:])
 
     assert before["r1c1"]["cd"] == [1, 2, 3, 4]
     assert after["r1c1"] == {"vl": 1, "co": "8"}
@@ -118,7 +120,7 @@ def test_a_claimed_cell_has_the_ideas_early_removals_taken_off():
         key_entry(1, 1, early_removals=[{"cell": "r1c1", "digits": [3]}])
     )
 
-    after = grid_cells(toy_requests(guide, record)[2])
+    after = grid_cells(toy_drawings(guide, record)[2])
 
     assert after["r1c1"]["cd"] == [1, 2]
 
@@ -131,14 +133,14 @@ def test_a_cell_no_explained_step_claims_keeps_the_routine_steps_out_of_the_afte
     )
     guide = guide_file(key_entry(1, 3, explains=[1, 3]))
 
-    after = grid_cells(toy_requests(guide, record)[2])
+    after = grid_cells(toy_drawings(guide, record)[2])
 
     assert after["r1c2"]["cd"] == [1, 2, 3, 4]
 
 
 def test_early_removals_carry_into_every_later_grid():
-    plain = toy_requests(two_ideas())
-    early = toy_requests(
+    plain = toy_drawings(two_ideas())
+    early = toy_drawings(
         guide_file(
             fill_entry(1, 1),
             key_entry(
@@ -181,7 +183,7 @@ def test_the_stuck_point_ends_the_grids_without_the_early_removals():
         fill_entry(6, 6),
     )
 
-    requests = toy_requests(guide, record)
+    requests = toy_drawings(guide, record)
     stuck = grid_cells(requests[-1])
 
     assert len(requests) == 6
@@ -192,11 +194,11 @@ def test_the_stuck_point_ends_the_grids_without_the_early_removals():
 
 
 def test_the_same_state_gives_the_same_id():
-    one = toy_requests(two_ideas())
-    again = toy_requests(two_ideas())
+    one = toy_drawings(two_ideas())
+    again = toy_drawings(two_ideas())
     # step 4 in the idea's run or in a fill after it: the same state before
     # the next idea
-    split = toy_requests(
+    split = toy_drawings(
         guide_file(
             fill_entry(1, 1),
             key_entry(2, 3, explains=[2, 3]),
@@ -215,7 +217,7 @@ def test_the_same_state_gives_the_same_id():
 def test_actions_come_in_a_fixed_order():
     record = make_record(make_step(["white-a"], (0, 0), [1, 2]))
 
-    before, after = toy_requests(guide_file(key_entry(1, 1)), record)[1:]
+    before, after = toy_drawings(guide_file(key_entry(1, 1)), record)[1:]
 
     assert before["actions"] == [
         *["sl:r1c1", "cd:1", "cd:2", "cd:3", "cd:4", "co:q", "ds"],
@@ -229,7 +231,7 @@ def test_actions_come_in_a_fixed_order():
 
 def test_the_guide_file_is_checked_before_a_request_is_written():
     with pytest.raises(ValueError, match="skips step 6"):
-        toy_requests(guide_file(fill_entry(1, 5)))
+        toy_drawings(guide_file(fill_entry(1, 5)))
 
 
 def _command(tmp_path, *extra):
@@ -246,7 +248,7 @@ def _whole_run_guide(tmp_path):
     return record, guide
 
 
-def test_the_command_writes_grids_json(tmp_path):
+def test_the_command_asks_for_one_render_the_puzzle_with_no_marks(tmp_path):
     record, guide = _whole_run_guide(tmp_path)
     grids = tmp_path / "grids"
 
@@ -255,7 +257,10 @@ def test_the_command_writes_grids_json(tmp_path):
     written = json.loads((grids / "grids.json").read_text())
     checked = guide_file_module.check(BOARD, record, json.loads(guide.read_text()))
     assert written == guide_grids.requests(BOARD, record, checked)
-    assert len(written) == 3
+    assert len(guide_grids.page_order(guide_grids.grids(BOARD, record, checked))) == 3
+    assert [(r["actions"], r["cosmetics"]) for r in written] == [
+        ([], {"lines": [], "overlays": []})
+    ]
 
 
 def test_grids_without_a_guide_is_refused_and_a_refused_guide_removes_grids_json(
@@ -287,81 +292,125 @@ def test_a_guide_without_grids_is_refused(tmp_path, capsys):
     assert not (tmp_path / "out" / "guide.html").exists()
 
 
-def test_missing_images_exit_6_listing_exactly_the_missing_ids(tmp_path, capsys):
+def _base_id(tmp_path):
+    """Run once for `grids.json`; return (guide flags, the base image's id)."""
     _, guide = _whole_run_guide(tmp_path)
     grids = tmp_path / "grids"
     flags = ("--guide", str(guide), "--grids", str(grids))
     assert _command(tmp_path, *flags) == 6
-    ids = [r["id"] for r in _requests_written(grids)]
-    (grids / f"{ids[0]}.png").write_bytes(png(1))
+    (request,) = _requests_written(grids)
+    return flags, request
+
+
+def _listed(capsys):
+    return capsys.readouterr().out.split("missing grid images:")[1].split()
+
+
+def test_a_missing_png_exits_6_listing_the_base_image(tmp_path, capsys):
+    flags, request = _base_id(tmp_path)
     capsys.readouterr()
 
     assert _command(tmp_path, *flags) == 6
 
-    listed = capsys.readouterr().out.split("missing grid images:")[1].split()
-    assert listed == ids[1:]
+    assert _listed(capsys) == [request["id"]]
     assert not (tmp_path / "out" / "guide.html").exists()
 
 
 @pytest.mark.parametrize("broken", [b"", png(1)[:-12]], ids=["empty", "cut-short"])
 def test_a_png_that_is_not_whole_counts_as_missing(tmp_path, capsys, broken):
-    _, guide = _whole_run_guide(tmp_path)
-    grids = tmp_path / "grids"
-    flags = ("--guide", str(guide), "--grids", str(grids))
-    assert _command(tmp_path, *flags) == 6
-    ids = [r["id"] for r in _requests_written(grids)]
-    for k, grid_id in enumerate(ids):
-        (grids / f"{grid_id}.png").write_bytes(png(k))
-    (grids / f"{ids[1]}.png").write_bytes(broken)
+    flags, request = _base_id(tmp_path)
+    write_base(tmp_path / "grids", request)
+    (tmp_path / "grids" / f"{request['id']}.png").write_bytes(broken)
     capsys.readouterr()
 
     assert _command(tmp_path, *flags) == 6
 
-    assert capsys.readouterr().out.split("missing grid images:")[1].split() == [ids[1]]
+    assert _listed(capsys) == [request["id"]]
+    assert not (tmp_path / "out" / "guide.html").exists()
+
+
+@pytest.mark.parametrize("gone", ["{id}.viewbox", "board.json"])
+def test_a_missing_viewbox_or_board_file_exits_6_like_a_missing_png(
+    tmp_path, capsys, gone
+):
+    flags, request = _base_id(tmp_path)
+    grids = tmp_path / "grids"
+    write_base(grids, request)
+    (grids / gone.format(id=request["id"])).unlink()
+    capsys.readouterr()
+
+    assert _command(tmp_path, *flags) == 6
+
+    assert _listed(capsys) == [request["id"]]
+    assert not (tmp_path / "out" / "guide.html").exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "complaint"),
+    [
+        ("{id}.viewbox", "-16 -16 608\n", "viewBox"),
+        ("{id}.viewbox", "-16 -16 0 608\n", "viewBox"),
+        ("{id}.viewbox", "a b c d\n", "viewBox"),
+        ("board.json", "not json", "board.json"),
+        ("board.json", '{"top": 0, "left": 0}', "board.json"),
+        ("board.json", '{"top": 0, "left": 0, "cellSize": 0}', "board.json"),
+        ("board.json", '{"top": 0.5, "left": 0, "cellSize": 50}', "board.json"),
+    ],
+)
+def test_a_viewbox_or_board_file_that_does_not_read_exits_2_naming_it(
+    tmp_path, capsys, name, text, complaint
+):
+    flags, request = _base_id(tmp_path)
+    grids = tmp_path / "grids"
+    write_base(grids, request)
+    (grids / name.format(id=request["id"])).write_text(text)
+    capsys.readouterr()
+
+    assert _command(tmp_path, *flags) == 2
+
+    assert complaint in capsys.readouterr().err
     assert not (tmp_path / "out" / "guide.html").exists()
 
 
 def test_another_puzzles_grids_have_other_ids():
     other = RULES | {"givens": [{"cell": [3, 3], "digit": 3}]}
-    ours = toy_requests(two_ideas())
-    theirs = toy_requests(two_ideas(), rules=other)
+    ours = toy_drawings(two_ideas())
+    theirs = toy_drawings(two_ideas(), rules=other)
 
     assert ours[0]["actions"] == theirs[0]["actions"] == []
     assert not {r["id"] for r in ours} & {r["id"] for r in theirs}
 
 
-def test_an_earlier_page_is_removed_while_an_image_is_missing(tmp_path):
+def test_an_earlier_page_is_removed_while_the_base_image_is_missing(tmp_path):
     _, guide = _whole_run_guide(tmp_path)
     grids = tmp_path / "grids"
     flags = ("--guide", str(guide), "--grids", str(grids))
     assert _command(tmp_path, *flags) == 6
-    for k, request in enumerate(_requests_written(grids)):
-        (grids / f"{request['id']}.png").write_bytes(png(k))
+    (request,) = _requests_written(grids)
+    write_base(grids, request)
     assert _command(tmp_path, *flags) == 0
     assert (tmp_path / "out" / "guide.html").exists()
 
-    (grids / f"{_requests_written(grids)[0]['id']}.png").unlink()
+    (grids / f"{request['id']}.png").unlink()
 
     assert _command(tmp_path, *flags) == 6
     assert not (tmp_path / "out" / "guide.html").exists()
 
 
-def test_with_every_image_present_the_page_embeds_each_once(tmp_path):
+def test_with_the_base_image_present_the_page_embeds_it_once_for_every_grid(tmp_path):
     _, guide = _whole_run_guide(tmp_path)
     grids = tmp_path / "grids"
     flags = ("--guide", str(guide), "--grids", str(grids))
     assert _command(tmp_path, *flags) == 6
-    pictures = {}
-    for k, request in enumerate(_requests_written(grids)):
-        pictures[request["id"]] = png(k * 40)
-        (grids / f"{request['id']}.png").write_bytes(pictures[request["id"]])
+    (request,) = _requests_written(grids)
+    write_base(grids, request, shade=40)
 
     assert _command(tmp_path, *flags) == 0
 
     page = (tmp_path / "out" / "guide.html").read_text()
-    for data in pictures.values():
-        assert page.count(base64.b64encode(data).decode()) == 1
-    assert page.count("data:image/png;base64,") == len(pictures)
+    assert page.count(base64.b64encode(png(40)).decode()) == 1
+    assert page.count("data:image/png;base64,") == 1
+    assert page.count('<svg class="board"') == 3  # the start, the idea's two
 
 
 # two skyscrapers whose clue cells, r3c0 and r0c4, sit beside the grid (#170)
@@ -386,7 +435,7 @@ OUTSIDE_RULES = TOY | {
 
 def _outside_before_after(step):
     guide = guide_file(key_entry(1, 1, explains=[1]))
-    return guide_grids.requests(OUTSIDE_RULES, make_record(step), guide)[1:]
+    return drawings(OUTSIDE_RULES, make_record(step), guide)[1:]
 
 
 def test_an_outside_cell_that_is_solved_shows_its_digit_and_colours():
@@ -438,7 +487,7 @@ def test_the_grids_and_the_page_write_an_outside_cells_name_back(monkeypatch):
     }
     guide = guide_file(key_entry(1, 1, supposition=supposition))
 
-    suppose = guide_grids.requests(OUTSIDE_RULES, record, guide)[3]
+    suppose = drawings(OUTSIDE_RULES, record, guide)[3]
     page = build_page(OUTSIDE_RULES, record, guide)
 
     assert grid_cells(suppose) == {"r3c0": {"vl": 2, "co": "7"}, "r0c4": {"co": "2"}}

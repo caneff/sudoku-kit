@@ -18,12 +18,14 @@ does not, or that is malformed, naming the problem. The page opens with the
 title, the original image once when given, the rules file's `rules_text` and
 the picture of the starting grid.
 
-SudokuPad draws every grid (spec #158): `guide_grids.grids` checks the guide
+SudokuPad draws the puzzle once (#204): `guide_grids.grids` checks the guide
 file and says what each grid shows, by its place on the page, and `images`
-holds the PNG SudokuPad drew for each, by the request's id.
-The page embeds each PNG as a data URI so it stays one file, and refuses to
-build while one is missing. The library's own SVG board (`render`) stays only
-for `plain_page`, the import check's side-by-side.
+holds the one PNG SudokuPad drew, the puzzle with no marks, by the id of the
+`start` request. The page embeds it once as a data URI so it stays one file,
+refuses to build without it, and draws every grid as that image with the
+marks over it as inline SVG (`guide_overlay`), in a Roboto subset the page
+carries. The library's own SVG board (`render`) stays only for `plain_page`,
+the import check's side-by-side.
 
 The library numbers key ideas 1..N in file order and shows the break-in label
 on the flagged one; every other word is the skill's. A key idea is one card,
@@ -48,10 +50,9 @@ on paper. A stuck record ends the guide with the picture of the stuck point.
 beside the original image for the import comparison.
 """
 
-import base64
 import html
 
-from sudoku_kit import guide_file, guide_grids, rules_file
+from sudoku_kit import guide_file, guide_grids, guide_overlay, rules_file
 from sudoku_kit._guide_state import claim_marks
 from sudoku_kit.guide_file import join_words, plural, states
 
@@ -81,9 +82,11 @@ header.intro .introtext { flex: 1; }
 h1 { font-size: 22pt; font-weight: 700; margin: 0.1rem 0 0.7rem; line-height: 1.15;
   letter-spacing: -0.01em; }
 .rules { white-space: pre-line; color: #3a4250; margin: 0; }
-header.intro img.grid { width: 14rem; flex: none; }
+header.intro svg.board { width: 14rem; flex: none; }
 svg.grid { width: 24rem; height: auto; display: block; }
-img.grid { height: auto; display: block; }
+svg.board { height: auto; display: block; }
+svg.defs { position: absolute; }
+svg.board text.mark { font-family: GuideRoboto, Roboto, Arial, sans-serif; }
 section.key { margin: 0.8rem 0; padding: 1.1rem 1.2rem; background: #fff;
   border: 1px solid #e3e6eb; border-radius: 12px;
   box-shadow: 0 1px 2px rgba(20,30,50,0.06), 0 2px 8px rgba(20,30,50,0.05);
@@ -93,7 +96,7 @@ figure { margin: 0; }
 section.key figure { flex: none; width: calc((100% - var(--gap)) / 2); }
 figcaption { font-size: 8pt; font-weight: 600; color: var(--muted);
   text-align: center; margin-top: 0.35rem; }
-section.key img.grid { width: 100%; }
+section.key svg.board { width: 100%; }
 .grids.suppose { margin-top: -0.2rem; margin-bottom: 0; }
 .eyebrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
 .num { display: inline-flex; min-width: 1.45rem; height: 1.45rem; border-radius: 7px;
@@ -588,10 +591,10 @@ def _fill(rules, entry, record, before):
     )
 
 
-def _page(title, body):
+def _page(title, body, css=""):
     return (
         '<!DOCTYPE html>\n<html><head><meta charset="utf-8">'
-        f"<title>{html.escape(title)}</title><style>{STYLE}</style></head>"
+        f"<title>{html.escape(title)}</title><style>{STYLE}{css}</style></head>"
         f"<body>{body}</body></html>\n"
     )
 
@@ -609,16 +612,12 @@ def plain_page(rules, image=None):
     return _page("Rules file render", body + f'<div class="sidebyside">{pair}</div>')
 
 
-def _picture(png, alt):
-    data = base64.b64encode(png).decode()
-    return f'<img class="grid" src="data:image/png;base64,{data}" alt="{alt}">'
-
-
-def _key_section(entry, key, pictures, steps_also):
+def _key_section(entry, key, pictures, board, steps_also):
     """Key idea `key` as one card: its before and after pictures side by
     side, then its number badge, the break-in label when flagged, its heading
     and its paragraphs, which sit beside its supposition picture, in the row
-    under, when it has one. `pictures` is {"before", "after"[, "suppose"]}: PNG bytes."""
+    under, when it has one. `pictures` is {"before", "after"[, "suppose"]}: the
+    grid requests, drawn over `board`."""
     tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
     text = (
         f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
@@ -632,32 +631,34 @@ def _key_section(entry, key, pictures, steps_also):
         words = f"Suppose {rules_file.cell_name(cell)} were {digit}"
         text = (  # the row holding the grid and the words
             '<div class="grids suppose">'
-            f"<figure>{_picture(pictures['suppose'], html.escape(words))}"
+            f"<figure>{guide_overlay.grid_svg(pictures['suppose'], board, words)}"
             f"<figcaption>{html.escape(words)}</figcaption></figure>{text}</div>"
         )
     steps = " ".join(map(str, range(entry["first"], entry["last"] + 1)))
     return (
         f'<section class="key" data-key="{key}" data-steps="{steps}">'
         '<div class="grids">'
-        f"<figure>{_picture(pictures['before'], f'key idea {key}, before')}"
+        f"<figure>{guide_overlay.grid_svg(pictures['before'], board, f'key idea {key}, before')}"
         "<figcaption>Before</figcaption></figure>"
-        f"<figure>{_picture(pictures['after'], f'key idea {key}, after')}"
+        f"<figure>{guide_overlay.grid_svg(pictures['after'], board, f'key idea {key}, after')}"
         f"<figcaption>After</figcaption></figure></div>{text}</section>"
     )
 
 
-def guide_page(rules, record, grids, images, image=None):
+def guide_page(rules, record, grids, images, board, image=None):
     """The solve guide `grids["guide"]` laid out for `record`, the image once
     at the top when given. `grids` is `guide_grids.grids` for the guide file,
-    and `images` is {grid id: PNG bytes}, a whole PNG for every one of its
-    requests; the page embeds each as a data URI, and a missing one is
-    refused, naming its id."""
-    missing = guide_grids.missing(guide_grids.page_order(grids), images)
+    `images` is {grid id: PNG bytes} holding a whole PNG for the `start`
+    request, the puzzle with no marks (the page embeds it once as a data URI,
+    and refuses to build without it, naming its id), and `board` is the
+    `guide_overlay.Board` of where that image sits."""
+    missing = guide_grids.missing(guide_grids.render_requests(grids), images)
     if missing:
         raise ValueError(f"no image for the grids {', '.join(missing)}")
     guide, ideas = grids["guide"], iter(grids["ideas"])
     before = states(rules, record)
     body = [
+        f"{guide_overlay.defs(images[grids['start']['id']], board)}"
         '<header class="intro"><div class="introtext">'
         '<div class="overline">Solve guide</div>'
         f"<h1>{html.escape(rules.get('title', 'Solve guide'))}</h1>"
@@ -667,7 +668,7 @@ def guide_page(rules, record, grids, images, image=None):
     if rules.get("rules_text"):
         body.append(f'<p class="rules">{html.escape(rules["rules_text"])}</p>')
     body.append("</div>")
-    body.append(_picture(images[grids["start"]["id"]], "the starting grid"))
+    body.append(guide_overlay.grid_svg(grids["start"], board, "the starting grid"))
     body.append("</header>")
     keys = 0
     for entry in guide["entries"]:
@@ -684,8 +685,7 @@ def guide_page(rules, record, grids, images, image=None):
             if also
             else ""
         )
-        shown = {place: images[r["id"]] for place, r in next(ideas).items()}
-        body.append(_key_section(entry, keys, shown, details))
+        body.append(_key_section(entry, keys, next(ideas), board, details))
     if record.get("stuck"):
         why = (
             f"{record['stuck']['timeouts']} proofs ran out of time"
@@ -695,6 +695,6 @@ def guide_page(rules, record, grids, images, image=None):
         body.append(
             f'<section class="stuck"><p>The search is stuck here: {why}. '
             "These are the candidates left.</p>"
-            f"{_picture(images[grids['stuck']['id']], 'the stuck point')}</section>"
+            f"{guide_overlay.grid_svg(grids['stuck'], board, 'the stuck point')}</section>"
         )
-    return _page("Solve guide", "".join(body))
+    return _page("Solve guide", "".join(body), guide_overlay.font_css())

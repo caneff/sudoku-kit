@@ -8,7 +8,7 @@ import json
 import struct
 import zlib
 
-from sudoku_kit import guide_grids, guide_html, step_search
+from sudoku_kit import guide_grids, guide_html, guide_overlay, step_search
 
 TOY = {
     "size": 4,
@@ -101,33 +101,44 @@ def png(shade=0, size=8):
     )
 
 
-def images_for(rules, record, guide):
-    """{grid id: made-up PNG} for every grid request of `guide`, each its own
-    shade so a page that embeds one twice or swaps two shows it."""
-    ids = list(
-        dict.fromkeys(r["id"] for r in guide_grids.requests(rules, record, guide))
+VIEWBOX = "-16 -16 608 608"  # a 9x9 board as SudokuPad reports it, 64 a cell
+BOARD_FILE = {"top": 0, "left": 0, "cellSize": 50}
+
+
+def toy_board(**changes):
+    """A `guide_overlay.Board`, a 9x9 sheet at SudokuPad's default cell size."""
+    return guide_overlay.Board(
+        (-16.0, -16.0, 608.0, 608.0),
+        **({"top": 0, "left": 0, "cell_size": 50} | changes),
     )
-    return {grid_id: png(shade=(k * 7) % 256) for k, grid_id in enumerate(ids)}
 
 
-def build_page(rules, record, guide, image=None):
-    """`guide_html.guide_page` over made-up images of every grid."""
+def build_page(rules, record, guide, image=None, board=None, base=None):
+    """`guide_html.guide_page` over a made-up base image and `board`."""
     grids = guide_grids.grids(rules, record, guide)
+    images = {grids["start"]["id"]: base or png(90)}
     return guide_html.guide_page(
-        rules, record, grids, images_for(rules, record, guide), image
+        rules, record, grids, images, board or toy_board(), image
     )
+
+
+def write_base(grids, request, shade=0, board=BOARD_FILE):
+    """The three files `render_grids.py` writes for the base request."""
+    (grids / f"{request['id']}.png").write_bytes(png(shade))
+    (grids / f"{request['id']}.viewbox").write_text(VIEWBOX + "\n")
+    (grids / "board.json").write_text(json.dumps(board) + "\n")
 
 
 def guided(main, argv, grids):
     """Run the command with `--grids <grids>` the way the skill does: once for
-    `grids.json`, then again with a made-up PNG for every request. Returns
-    the first run's code when it is not the missing-images exit 6."""
+    `grids.json`, then again with the base image, its viewBox and `board.json`.
+    Returns the first run's code when it is not the missing-images exit 6."""
     flags = [*argv, "--grids", str(grids)]
     code = main(flags)
     if code != 6:
         return code
-    for k, request in enumerate(json.loads((grids / "grids.json").read_text())):
-        (grids / f"{request['id']}.png").write_bytes(png(k))
+    for request in json.loads((grids / "grids.json").read_text()):
+        write_base(grids, request)
     return main(flags)
 
 
@@ -251,5 +262,11 @@ def two_ideas(**first):
     )
 
 
-def toy_requests(guide, record=RECORD, rules=RULES):
-    return guide_grids.requests(rules, record, guide)
+def drawings(rules, record, guide):
+    """Every grid of `guide` in page order: the drawings, not the one request
+    SudokuPad is sent."""
+    return guide_grids.page_order(guide_grids.grids(rules, record, guide))
+
+
+def toy_drawings(guide, record=RECORD, rules=RULES):
+    return drawings(rules, record, guide)
