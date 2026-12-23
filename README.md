@@ -99,5 +99,5 @@ it to the latest `main`.
 
 ## Develop
 
-`just check` runs ruff, the uv lock check, import-linter and the tests. It needs only `uv`, and runs on Python
+`just check` runs the uv lock check, ruff, import-linter and the tests. It needs only `uv`, and runs on Python
 3.11, the floor, which `.python-version` pins. CI runs it on 3.11 and 3.14.

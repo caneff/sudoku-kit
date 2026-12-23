@@ -15,10 +15,10 @@ import pytest
 
 SCRIPT = Path(__file__).with_name("all.sh")
 SUITES = [
+    "uv lock --check",
     "uv run ruff check",
     "uv run ruff format --check",
     "uv run shellcheck --severity=error tests/all.sh",
-    "uv lock --check",
     "uv run lint-imports --no-cache",
     "uv run pytest -q",
 ]
@@ -74,9 +74,14 @@ def test_a_failing_suite_prints_its_output_and_stops_the_run(seam):
     assert done.returncode == 1
     assert "FAIL uv lock --check\nstub output for lock --check" in done.stdout
     assert done.stdout.splitlines()[-1] == (
-        "3 of 6 suites passed, 1 failed: uv lock --check"
+        "0 of 6 suites passed, 1 failed: uv lock --check"
     )
-    assert "run pytest -q" not in seam.calls()
+    assert seam.calls() == ["lock --check"]
+
+
+def test_the_lock_check_runs_before_any_uv_run_suite():
+    first_run = next(i for i, s in enumerate(SUITES) if s.startswith("uv run"))
+    assert SUITES.index("uv lock --check") < first_run
 
 
 def test_list_prints_the_six_suites_and_runs_none(seam):
@@ -100,7 +105,7 @@ def test_a_failing_shellcheck_fails_the_seam(seam):
     done = seam(fail_on=cmd)
     assert done.returncode == 1
     assert f"FAIL uv {cmd}" in done.stdout
-    assert done.stdout.splitlines()[-1] == (f"2 of 6 suites passed, 1 failed: uv {cmd}")
+    assert done.stdout.splitlines()[-1] == (f"3 of 6 suites passed, 1 failed: uv {cmd}")
 
 
 def test_shellcheck_covers_every_tracked_shell_file():

@@ -2,11 +2,13 @@
 set -uf
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
+# The lock check runs first: `uv run` rewrites a stale uv.lock, so after one it
+# could never fail.
 suites=(
+  "uv lock --check"
   "uv run ruff check"
   "uv run ruff format --check"
   "uv run shellcheck --severity=error tests/all.sh"
-  "uv lock --check"
   "uv run lint-imports --no-cache"
   "uv run pytest -q"
 )
