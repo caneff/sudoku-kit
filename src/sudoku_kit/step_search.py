@@ -61,7 +61,15 @@ import json
 from pathlib import Path
 
 from sudoku_kit import rules_file
-from sudoku_kit.step_prover import Chain, Either, Place, irreducible, prove
+from sudoku_kit.step_prover import (
+    Chain,
+    Either,
+    Place,
+    admits_grid,
+    irreducible,
+    prove,
+    refute,
+)
 
 HARD = 3
 
@@ -210,6 +218,7 @@ class Search:
         self.state = replay(rules, record, proof_limit)
         self.cache = {}
         self.verdicts = {}
+        self.supported = {}
         self.step_timeouts = set()
 
     def _key(self, kind, claim, named):
@@ -220,26 +229,86 @@ class Search:
         held = tuple((c, self.state.candidates[c]) for c in sorted(cells))
         return kind.__name__, claim, tuple(named), tuple(self.state.given), held
 
-    def _verdict(self, kind, claim, named):
+    def _verdict(self, kind, claim, named, **extra):
         """`prove` or `irreducible` (`kind`) on the current candidates, run
-        once per key; a timeout is recorded each time it is met."""
+        once per key; a timeout is recorded each time it is met. `extra` goes
+        to `kind` and is not part of the key."""
         key = self._key(kind, claim, named)
         if key not in self.verdicts:
-            self.verdicts[key] = kind(
-                self.state.candidates,
-                self.registry,
-                named,
-                claim,
-                given=self.state.given,
-                time_limit=self.limit,
-            )
+            self.verdicts[key] = self._run(kind, claim, named, **extra)
         result = self.verdicts[key]
         if result.status == "timeout":
             self._timed_out(claim, named)
         return result
 
+    def _run(self, kind, claim, named, **extra):
+        return kind(
+            self.state.candidates,
+            self.registry,
+            named,
+            claim,
+            given=self.state.given,
+            time_limit=self.limit,
+            **extra,
+        )
+
+    def _gone(self, cell, digit, named):
+        """ "refuted", "timeout" or "infeasible" for taking `digit` out of `cell`
+        from `named`, as `refute` says it. Every grid a refutation found is
+        kept in `self.supported`, and a digit in it is known to be possible
+        without another solve."""
+        supported = self.supported.setdefault(tuple(named), {})
+        if digit in supported.get(cell, ()):
+            return "refuted"
+        claim = Place(cell, self.state.candidates[cell] - {digit})
+        key = self._key(refute, claim, named)
+        if key not in self.verdicts:
+            result = self._run(refute, claim, named)
+            status = "infeasible" if result is None else result.status
+            if status == "refuted":
+                for c, d in result.witness.items():
+                    supported.setdefault(c, set()).add(d)
+            self.verdicts[key] = status
+        return self.verdicts[key]
+
+    def _admits(self, named):
+        """Whether the candidates and `named` admit a grid, None on a timeout;
+        solved once per candidates of the cells they touch."""
+        cells = {c for n in named for c in self.registry[n].cells}
+        cells.update(c for chain in self.state.given for c in chain.cells)
+        key = (
+            "admits",
+            tuple(named),
+            tuple(self.state.given),
+            tuple((c, self.state.candidates[c]) for c in sorted(cells)),
+        )
+        if key not in self.verdicts:
+            self.verdicts[key] = admits_grid(
+                self.state.candidates,
+                self.registry,
+                named,
+                given=self.state.given,
+                time_limit=self.limit,
+            )
+        return self.verdicts[key]
+
     def _prove(self, claim, named):
-        return self._verdict(prove, claim, named).status == "proved"
+        """Whether `prove` says "proved". A `Place` is proved when each digit
+        it removes is gone on its own and a grid is left, so a placement and
+        the eliminations it is made of share their solves."""
+        if not isinstance(claim, Place):
+            return self._verdict(prove, claim, named).status == "proved"
+        removed = sorted(self.state.candidates[claim.cell] - set(claim.digits))
+        timed_out = False
+        for digit in removed:
+            status = self._gone(claim.cell, digit, named)
+            if status == "refuted":
+                return False
+            timed_out = timed_out or status == "timeout"
+        admits = None if timed_out else self._admits(named)
+        if admits is None:
+            self._timed_out(claim, named)
+        return admits is True
 
     def _timed_out(self, claim, named):
         if (claim, tuple(named)) in self.step_timeouts:
@@ -330,7 +399,7 @@ class Search:
                 for claim in self._claims(cell):
                     if not self._prove(claim, named):
                         continue
-                    result = self._verdict(irreducible, claim, named)
+                    result = self._verdict(irreducible, claim, named, proved=True)
                     if result.status != "proved":
                         continue
                     if len(result.irreducible_set) == 2:
@@ -362,6 +431,7 @@ class Search:
         )
         self.record["stuck"] = None
         self.step_timeouts = set()
+        self.supported = {}
         save_record(self.record, self.path)
 
     def check_hint(self, claim, named):

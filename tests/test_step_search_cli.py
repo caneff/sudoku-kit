@@ -384,3 +384,73 @@ def test_a_stuck_point_where_no_proof_timed_out_is_a_real_one(tmp_path):
     assert record["timeouts"] == []
     assert record["stuck"]["timeouts"] == 0
     assert record["stuck"]["candidates"][0][0] == [1, 2, 3, 4]
+
+
+def _counting_search(tmp_path, monkeypatch):
+    search = step_search.Search(
+        _empty_grid(), step_search.new_record(), tmp_path / "steps.json", 60
+    )
+    calls = {"refute": [], "admits": 0}
+    refute, admits = step_search.refute, step_search.admits_grid
+
+    def counted_refute(*args, **kwargs):
+        calls["refute"].append(args[3])
+        return refute(*args, **kwargs)
+
+    def counted_admits(*args, **kwargs):
+        calls["admits"] += 1
+        return admits(*args, **kwargs)
+
+    monkeypatch.setattr(step_search, "refute", counted_refute)
+    monkeypatch.setattr(step_search, "admits_grid", counted_admits)
+    return search, calls
+
+
+def test_a_digit_a_refuting_grid_shows_is_not_solved_for_again(tmp_path, monkeypatch):
+    search, calls = _counting_search(tmp_path, monkeypatch)
+    named = ["row 1"]
+    assert not search._prove(Place((0, 0), (1,)), named)
+    made = len(calls["refute"])
+    # The refuting grid also puts some digit in every other cell of the row.
+    cell, digit = next(
+        (c, min(ds)) for c, ds in search.supported[("row 1",)].items() if c != (0, 0)
+    )
+    keep = tuple({1, 2, 3, 4} - {digit})
+    assert not search._prove(Place(cell, keep), named)
+    assert len(calls["refute"]) == made
+
+
+def test_a_placement_and_the_eliminations_it_is_made_of_share_their_solves(
+    tmp_path, monkeypatch
+):
+    search, calls = _counting_search(tmp_path, monkeypatch)
+    named = ["row 1"]
+    assert not search._prove(Place((0, 0), (1,)), named)
+    made = len(calls["refute"])
+    assert made > 0
+    # Taking 2 out of the cell is what the placement's first solve asked.
+    assert not search._prove(Place((0, 0), (1, 3, 4)), named)
+    assert len(calls["refute"]) == made
+
+
+def test_a_grid_is_checked_for_once_per_constraint_set_and_candidates(
+    tmp_path, monkeypatch
+):
+    search, calls = _counting_search(tmp_path, monkeypatch)
+    named = ["row 1", "column 1"]
+    # Claims that take nothing out still need a grid to be left, for each cell.
+    for cell in ((0, 0), (0, 1)):
+        search._prove(Place(cell, (1, 2, 3, 4)), named)
+        search._prove(Place(cell, (1, 2, 3, 4)), named)
+    assert calls["admits"] == 1
+
+
+def test_whether_a_grid_is_left_is_asked_again_when_the_candidates_change(
+    tmp_path, monkeypatch
+):
+    search, _ = _counting_search(tmp_path, monkeypatch)
+    assert search._admits(["row 1"]) is True
+    # Two cells of the row pinned to one digit: no grid is left.
+    search.state.candidates[0, 0] = frozenset({1})
+    search.state.candidates[0, 1] = frozenset({1})
+    assert search._admits(["row 1"]) is False

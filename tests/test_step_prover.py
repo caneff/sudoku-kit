@@ -613,3 +613,78 @@ def test_irreducible_and_propagation_check_their_input_as_prove_does():
             helper(_board(), {}, ["no-such-house"], Chain([A, B]))
         with pytest.raises(ValueError, match=r"'sneaky'.*\(0, 1\)"):
             helper(_board(), registry, ["sneaky"], Chain([A, C]))
+
+
+def test_irreducible_drops_a_constraint_every_grid_obeys_without_a_solve(monkeypatch):
+    # House ad ranges over cells that are one candidate each and agree, so it
+    # cannot be what the proof needs: no deletion trial is spent on it.
+    cands, registry, claim = _pair_step()
+    cands[D] = {4}
+    registry["ad"] = house([A, D])
+
+    def run(names):
+        result = []
+        n = _solves_made(
+            monkeypatch,
+            lambda: result.append(irreducible(cands, registry, names, claim)),
+        )
+        return result[0], n
+
+    with_ad, solves_with = run(["ad", "ab", "bc"])
+    without_ad, solves_without = run(["ab", "bc"])
+    assert (
+        with_ad == without_ad == IrreducibleResult("proved", ("ab", "bc"), None, True)
+    )
+    assert solves_with == solves_without
+
+
+def test_refute_stops_short_of_the_check_that_a_grid_is_left():
+    cands = _board({A: {1, 2}, B: {1, 2}, C: {1, 2}})
+    registry = {"ab": house([A, B]), "bc": house([B, C]), "ac": house([A, C])}
+    names = ["ab", "bc", "ac"]
+    assert step_prover.refute(cands, registry, names, Place(A, {1})) is None
+    assert prove(cands, registry, names, Place(A, {1})).status == "contradictory"
+    assert step_prover.admits_grid(cands, registry, names) is False
+    assert step_prover.admits_grid(cands, registry, ["ab"]) is True
+
+
+def test_a_solve_makes_variables_only_for_the_cells_its_constraints_touch(monkeypatch):
+    made = []
+    variables = step_prover._variables
+    monkeypatch.setattr(
+        step_prover,
+        "_variables",
+        lambda m, cands: made.append(set(cands)) or variables(m, cands),
+    )
+    cands, registry, claim = _pair_step()
+    assert prove(cands, registry, ["ab", "bc"], claim).status == "proved"
+    assert made and all(cells <= {A, B, C} for cells in made)
+
+
+def test_a_deletion_trial_solves_once_however_many_digits_the_claim_removes(
+    monkeypatch,
+):
+    cands = _board({A: {1, 2, 3, 4}, B: {1}, C: {2}, D: {3}})
+    registry = {"ab": house([A, B]), "ac": house([A, C]), "ad": house([A, D])}
+    names = ["ab", "ac", "ad"]
+    claim = Place(A, {4})
+    n = _solves_made(monkeypatch, lambda: irreducible(cands, registry, names, claim))
+    # prove: three negations and the grid check; then one solve per trial.
+    assert n == 4 + 3
+
+
+def test_irreducible_told_the_claim_is_proved_does_not_prove_it_again(monkeypatch):
+    cands, registry, claim = _pair_step()
+    names = ["ab", "bc"]
+    ordinary = _solves_made(
+        monkeypatch, lambda: irreducible(cands, registry, names, claim)
+    )
+    told = _solves_made(
+        monkeypatch, lambda: irreducible(cands, registry, names, claim, proved=True)
+    )
+    # prove is the negation's solve and the check that a grid is left.
+    assert told == ordinary - 2
+
+
+def test_admits_grid_on_a_board_with_no_cells_is_true():
+    assert step_prover.admits_grid({}, {}, []) is True
