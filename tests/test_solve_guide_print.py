@@ -26,8 +26,6 @@ from guide_helpers import (
 )
 from playwright.sync_api import sync_playwright
 
-from sudoku_kit import guide_file as guide_file_module
-
 A4_POINTS = (595.28, 841.89)
 MARGIN_POINTS = 15 / 25.4 * 72
 CARDS = 5
@@ -65,14 +63,6 @@ def _tint_cards(page):
     return page.replace("</head>", f"<style>{rules}</style></head>")
 
 
-@pytest.fixture(scope="module", autouse=True)
-def chain_unchecked_for_module():
-    """These tests draw made-up suppositions: skip the chain check."""
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(guide_file_module, "_check_chain", lambda *args: None)
-        yield
-
-
 @pytest.fixture(scope="module")
 def chromium():
     with sync_playwright() as playwright:
@@ -88,7 +78,7 @@ _DISPLAYS = (
 
 
 @pytest.fixture(scope="module")
-def printed(chromium):
+def printed(chromium, chain_unchecked):
     """(the PDF, each `details` display on screen, each one in print)."""
     page = chromium.new_page()
     page.set_content(_tint_cards(_guide_html()))

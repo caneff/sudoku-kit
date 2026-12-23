@@ -428,8 +428,8 @@ def test_a_mark_supposition_or_early_removal_can_name_a_cell_left_of_or_above_th
     assert read["early_removals"] == [((-1, 3), 1)]
 
 
-@pytest.mark.usefixtures("chain_unchecked")
-def test_the_grids_and_the_page_write_an_outside_cells_name_back():
+def test_the_grids_and_the_page_write_an_outside_cells_name_back(monkeypatch):
+    monkeypatch.setattr(guide_file_module, "_check_chain", lambda *args: None)
     record = make_record(make_step(["sky-row"], (2, -1), [1]))
     supposition = {
         "assume": {"cell": "r3c0", "digit": 2},

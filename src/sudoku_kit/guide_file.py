@@ -15,7 +15,8 @@ that is the cell's solution digit (`_known_solution`), naming the key idea,
 cell and digit, and a supposition (#162) whose assumed digit its explained
 steps do not eliminate or that draws a digit not among the candidates of its
 cell in the idea's before grid, or whose forcing chain does not follow by
-propagation (#190, `_check_chain`). Both return the guide with its cell names read
+propagation (#190, `_check_chain`: a clash is a cell with no candidate or a
+cell of a constraint holding one). Both return the guide with its cell names read
 as (row, column) cells: each mark's `from`, `to` or `cell`, and a supposition
 as `{"assume": (cell, digit), "forces": [(cell, digit)], "breaks": [cell]}`,
 and `early_removals` as a list of (cell, digit) pairs in file order.
@@ -322,6 +323,9 @@ def _check_supposition(record, before, held, key, entry):
         )
 
 
+PROOF_LIMIT = 60.0
+
+
 def _given_chains(record, first):
     """The chains the steps before step `first` give."""
     claims = (
@@ -361,14 +365,14 @@ def _check_chain(rules, record, held, key, entry, proof_limit):
                 "from the assumed digit and the forced digits before it"
             )
         placed.append((cell, digit))
-    emptied = settle(placed).emptied
-    if not emptied:
+    clash = settle(placed).clash
+    if not clash:
         raise ValueError(
             f"key idea {key}'s supposition reaches no contradiction by "
             "propagation from the assumed digit and its forced digits"
         )
     for cell in sup["breaks"]:
-        if cell not in emptied:
+        if cell not in clash:
             raise ValueError(
                 f"key idea {key}'s supposition breaks at {rules_file.cell_name(cell)}, "
                 "which is outside the contradiction propagation reaches"
@@ -411,7 +415,7 @@ def _check_against_states(rules, record, entries, proof_limit):
             gone.setdefault(cell, set()).add(digit)
 
 
-def check(rules, record, guide, proof_limit=60.0):
+def check(rules, record, guide, proof_limit=PROOF_LIMIT):
     """`parse`'s guide, also refused when it does not cover every step of
     `record` exactly once, in order, or an early removal or a supposition does
     not hold. A supposition's chain is checked by propagation, each solve

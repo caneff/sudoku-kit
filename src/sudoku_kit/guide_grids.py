@@ -227,7 +227,7 @@ def _idea(rules, registry, entry, held, record):
     )
 
 
-def grids(rules, record, guide, proof_limit=60.0):
+def grids(rules, record, guide, proof_limit=guide_file.PROOF_LIMIT):
     """{"guide", "start", "ideas", "stuck"}: `guide`, a guide file as JSON
     parses it, checked against `record` (refused as `guide_file.check` does),
     and its grid requests by place: `ideas` one {"before", "after"[,

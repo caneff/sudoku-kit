@@ -68,7 +68,9 @@ A **key idea** entry:
   "digit": 4}`, a digit the idea's explained steps eliminate. `forces` is a
   list of `{"cell", "digit"}` in the order the assumption forces them (it may
   be empty). `breaks` is a non-empty list of the cells where the assumption
-  clashes. The library draws a third grid in the row under the
+  clashes. Each forced digit must follow by propagation from the assumed digit
+  and the forced digits before it, and the `breaks` cells must be where
+  propagation clashes (see Refusals). The library draws a third grid in the row under the
   idea's before and after, beside the idea's words, with no candidates: the assumed digit entered in
   a cell coloured `7`, each forced digit entered with its place in the order
   as small overlay text in the cell's top-left corner, and the clash cells
@@ -192,7 +194,7 @@ an earlier run left is removed. The guide file:
   a forced digit that does not follow from the assumed digit and the forced
   digits before it (the message names the key idea, the link's position, its
   cell and digit); a chain that reaches no contradiction, meaning no cell
-  left with no candidate and no constraint with no completion (names the key
+  left with no candidate (names the key
   idea); or a `breaks` cell outside that contradiction (names the cell). An
   empty `forces` passes when the assumed digit alone clashes. A solve that
   spends `--proof-limit` leaves the supposition unchecked: the command exits

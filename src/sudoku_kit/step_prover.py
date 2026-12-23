@@ -72,11 +72,12 @@ class PropagationResult(NamedTuple):
 
 
 class Settled(NamedTuple):
-    """`candidates` after propagation stopped. `emptied` is the cells left
-    with no candidate, the contradiction: empty when propagation reached none."""
+    """`candidates` after propagation. `clash` is the contradiction: the cells
+    some constraint, taken alone, leaves with no candidate. Empty when
+    propagation reached none."""
 
     candidates: dict[Cell, set[int]]
-    emptied: tuple[Cell, ...]
+    clash: tuple[Cell, ...]
 
 
 @dataclass(frozen=True)
@@ -404,11 +405,35 @@ class Step:
     def settle(self):
         """Propagation over the named constraints and given chains from the
         candidates as they stand, with no claim and no check that they admit a
-        grid: a contradiction is an answer here, not an error."""
+        grid: a contradiction is an answer here, not an error. It runs to the
+        end, setting aside a constraint that holds an emptied cell. The
+        contradiction is every cell some constraint empties from the grid just
+        before the first emptying, so it does not depend on which constraint
+        comes first in the registry."""
         candidates = {c: set(d) for c, d in self.candidates.items()}
         units = [*self.named, *self.given_chains]
-        self._propagate(candidates, units, [])
-        return Settled(candidates, tuple(c for c, d in candidates.items() if not d))
+        before = None
+        changed = True
+        while changed:
+            changed = False
+            for by, poster in units:
+                if any(not candidates[c] for c in poster.cells):
+                    continue
+                removed = self._unsupported(by, poster, candidates)
+                if before is None and any(
+                    candidates[c] == set(digits) for c, digits in removed.items()
+                ):
+                    before = {c: set(d) for c, d in candidates.items()}
+                for cell, digits in removed.items():
+                    candidates[cell] -= set(digits)
+                    changed = True
+        clash = {c for c, d in candidates.items() if not d}
+        if before is not None:
+            for by, poster in units:
+                for cell, digits in self._unsupported(by, poster, before).items():
+                    if before[cell] == set(digits):
+                        clash.add(cell)
+        return Settled(candidates, tuple(c for c in candidates if c in clash))
 
     def _unsupported(self, by, poster, candidates):
         cells = poster.cells
@@ -594,8 +619,8 @@ def settle(
     time_limit: float = 10.0,
     workers: int = 1,
 ) -> Settled:
-    """The candidates one-constraint propagation leaves, and the cells it
-    emptied. Takes `prove`'s arguments, less the claim, and raises its
+    """The candidates one-constraint propagation leaves, and the cells of its
+    contradiction. Takes `prove`'s arguments, less the claim, and raises its
     ValueErrors; unlike `propagation` it does not refuse candidates that admit
     no grid. Raises TimeoutError when one solve spends `time_limit` seconds.
     Never changes `candidates`."""

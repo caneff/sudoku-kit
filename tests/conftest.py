@@ -40,9 +40,11 @@ def diagonal_dots_record(diagonal_dots_run):
     return json.loads((out / "steps.json").read_text())
 
 
-@pytest.fixture
-def chain_unchecked(monkeypatch):
+@pytest.fixture(scope="module")
+def chain_unchecked():
     """For a suite that tests how a supposition is drawn, on made-up
     suppositions no propagation follows: `guide_file.check` skips the chain
-    check (`tests/test_guide_chain.py` owns it)."""
-    monkeypatch.setattr(guide_file, "_check_chain", lambda *args: None)
+    check for the module (`tests/test_guide_chain.py` owns it)."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(guide_file, "_check_chain", lambda *args: None)
+        yield
