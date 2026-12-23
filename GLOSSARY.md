@@ -23,7 +23,7 @@ _Avoid_: Premises, rules used
 
 **House**:
 A row, column or region whose digits are all different, held as one named
-constraint (`step_prover.house`). Holes belong to no house.
+constraint (`step_prover.house`).
 _Avoid_: Unit, group
 
 **Claim**:
@@ -106,9 +106,9 @@ row under the idea's before and after, beside the idea's words: the assumed digi
 digits it forces in order and the cells where it clashes. Each forced digit
 follows by propagation from the assumed digit and the forced digits before it,
 and propagation from all of them leaves each clash cell with no candidate or
-in a constraint with no completion. The assumed digit is one the idea's explained steps
-eliminate; the guide file names it, and the library refuses one that does not
-fit the step record.
+in a constraint with no completion. The assumed digit is one the idea's
+explained steps eliminate; the guide file names it, and the library refuses
+one that does not fit the step record.
 _Avoid_: Contradiction, bifurcation, what-if
 
 **Early removal**:
