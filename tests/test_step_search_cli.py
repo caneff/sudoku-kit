@@ -427,6 +427,7 @@ def test_a_placement_and_the_eliminations_it_is_made_of_share_their_solves(
     named = ["row 1"]
     assert not search._prove(Place((0, 0), (1,)), named)
     made = len(calls["refute"])
+    assert made > 0
     # Taking 2 out of the cell is what the placement's first solve asked.
     assert not search._prove(Place((0, 0), (1, 3, 4)), named)
     assert len(calls["refute"]) == made
@@ -437,8 +438,19 @@ def test_a_grid_is_checked_for_once_per_constraint_set_and_candidates(
 ):
     search, calls = _counting_search(tmp_path, monkeypatch)
     named = ["row 1", "column 1"]
-    # Every digit but one of the corner is taken out, then of its neighbour.
+    # Claims that take nothing out still need a grid to be left, for each cell.
     for cell in ((0, 0), (0, 1)):
         search._prove(Place(cell, (1, 2, 3, 4)), named)
         search._prove(Place(cell, (1, 2, 3, 4)), named)
     assert calls["admits"] == 1
+
+
+def test_whether_a_grid_is_left_is_asked_again_when_the_candidates_change(
+    tmp_path, monkeypatch
+):
+    search, _ = _counting_search(tmp_path, monkeypatch)
+    assert search._admits(["row 1"]) is True
+    # Two cells of the row pinned to one digit: no grid is left.
+    search.state.candidates[0, 0] = frozenset({1})
+    search.state.candidates[0, 1] = frozenset({1})
+    assert search._admits(["row 1"]) is False

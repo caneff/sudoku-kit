@@ -231,7 +231,8 @@ class Search:
 
     def _verdict(self, kind, claim, named, **extra):
         """`prove` or `irreducible` (`kind`) on the current candidates, run
-        once per key; a timeout is recorded each time it is met."""
+        once per key; a timeout is recorded each time it is met. `extra` goes
+        to `kind` and is not part of the key."""
         key = self._key(kind, claim, named)
         if key not in self.verdicts:
             self.verdicts[key] = self._run(kind, claim, named, **extra)
@@ -252,23 +253,23 @@ class Search:
         )
 
     def _gone(self, cell, digit, named):
-        """`refute`'s status for taking `digit` out of `cell` from `named`.
-        Every grid a refutation found is kept in `self.supported`, and a digit
-        in it is known to be possible without another solve."""
-        seen = self.supported.setdefault(tuple(named), {})
-        if digit in seen.get(cell, ()):
+        """ "refuted", "timeout" or "infeasible" for taking `digit` out of `cell`
+        from `named`, as `refute` says it. Every grid a refutation found is
+        kept in `self.supported`, and a digit in it is known to be possible
+        without another solve."""
+        supported = self.supported.setdefault(tuple(named), {})
+        if digit in supported.get(cell, ()):
             return "refuted"
         claim = Place(cell, self.state.candidates[cell] - {digit})
         key = self._key(refute, claim, named)
         if key not in self.verdicts:
             result = self._run(refute, claim, named)
-            if result.status == "refuted":
+            status = "infeasible" if result is None else result.status
+            if status == "refuted":
                 for c, d in result.witness.items():
-                    seen.setdefault(c, set()).add(d)
-                # The digit alone says it all, so the grid is not kept here.
-                result = result._replace(witness=None)
-            self.verdicts[key] = result
-        return self.verdicts[key].status
+                    supported.setdefault(c, set()).add(d)
+            self.verdicts[key] = status
+        return self.verdicts[key]
 
     def _admits(self, named):
         """Whether the candidates and `named` admit a grid, None on a timeout;

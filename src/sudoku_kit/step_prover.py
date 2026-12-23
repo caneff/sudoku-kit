@@ -295,7 +295,7 @@ class Step:
 
     def refute(self):
         """ "refuted" with a witness when some negation of the claim has a grid,
-        "timeout" when none does and one ran out of time, else "proved": every
+        "timeout" when none does and one ran out of time, else None: every
         negation is infeasible, which proves the claim only if some grid is
         left (`admits_grid`)."""
         status, grid = self._first_grid(self.claim.negations(self.candidates))
@@ -303,7 +303,7 @@ class Step:
             return ProofResult("refuted", {c: grid[c] for c in sorted(self.shown())})
         if status == UNKNOWN:
             return ProofResult("timeout")
-        return ProofResult("proved")
+        return None
 
     def admits_grid(self):
         """Whether the named constraints, given chains and candidates admit
@@ -315,7 +315,7 @@ class Step:
 
     def prove(self):
         result = self.refute()
-        if result.status != "proved":
+        if result is not None:
             return result
         # That proves the claim only if some grid is left at all; none means
         # the named constraints contradict themselves or the candidates, and
@@ -359,13 +359,11 @@ class Step:
 
         kept, checked = self, True
         for pair in self.named:
+            trial = replace(kept, named=tuple(p for p in kept.named if p is not pair))
             if result.status == "proved" and self._settled(pair[1]):
                 # Every grid obeys it, so removing it leaves a proof as it was.
-                kept = replace(
-                    kept, named=tuple(p for p in kept.named if p is not pair)
-                )
+                kept = trial
                 continue
-            trial = replace(kept, named=tuple(p for p in kept.named if p is not pair))
             status, _ = trial._first_grid(negations)
             if status == cp_model.INFEASIBLE:
                 kept = trial
@@ -487,8 +485,9 @@ def irreducible(
     set is irreducible, not the smallest: another set may be shorter. Never
     changes `candidates`.
 
-    `proved=True` says the caller already got "proved" from `prove` on these
-    same arguments: the first proof is not run again.
+    `proved=True` is a promise that the caller already got "proved" from
+    `prove` on these same arguments, and the first proof is not run again; on
+    any other step it gives a wrong set.
     """
     return _step(
         candidates, registry, names, claim, given, time_limit, workers
@@ -504,9 +503,10 @@ def refute(
     given: Iterable[Chain] = (),
     time_limit: float = 10.0,
     workers: int = 1,
-) -> ProofResult:
-    """`prove` without its last solve: "proved" here means every negation of
-    the claim is infeasible, not yet that some grid is left (`admits_grid`).
+) -> ProofResult | None:
+    """`prove` without its last solve: "refuted" with a witness, "timeout", or
+    None when every negation of the claim is infeasible, which is not yet a
+    proof: that needs some grid left (`admits_grid`).
     Takes `prove`'s arguments and raises its ValueErrors."""
     return _step(
         candidates, registry, names, claim, given, time_limit, workers
@@ -529,7 +529,7 @@ def admits_grid(
         candidates,
         registry,
         names,
-        Place(next(iter(candidates)), ()),
+        Either(()),
         given,
         time_limit,
         workers,

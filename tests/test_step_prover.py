@@ -642,7 +642,7 @@ def test_refute_stops_short_of_the_check_that_a_grid_is_left():
     cands = _board({A: {1, 2}, B: {1, 2}, C: {1, 2}})
     registry = {"ab": house([A, B]), "bc": house([B, C]), "ac": house([A, C])}
     names = ["ab", "bc", "ac"]
-    assert step_prover.refute(cands, registry, names, Place(A, {1})).status == "proved"
+    assert step_prover.refute(cands, registry, names, Place(A, {1})) is None
     assert prove(cands, registry, names, Place(A, {1})).status == "contradictory"
     assert step_prover.admits_grid(cands, registry, names) is False
     assert step_prover.admits_grid(cands, registry, ["ab"]) is True
@@ -684,3 +684,7 @@ def test_irreducible_told_the_claim_is_proved_does_not_prove_it_again(monkeypatc
     )
     # prove is the negation's solve and the check that a grid is left.
     assert told == ordinary - 2
+
+
+def test_admits_grid_on_a_board_with_no_cells_is_true():
+    assert step_prover.admits_grid({}, {}, []) is True
