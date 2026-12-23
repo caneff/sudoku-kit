@@ -384,3 +384,25 @@ def test_a_stuck_point_where_no_proof_timed_out_is_a_real_one(tmp_path):
     assert record["timeouts"] == []
     assert record["stuck"]["timeouts"] == 0
     assert record["stuck"]["candidates"][0][0] == [1, 2, 3, 4]
+
+
+def test_a_placement_and_the_eliminations_it_is_made_of_share_their_solves(
+    tmp_path, monkeypatch
+):
+    search = step_search.Search(
+        _empty_grid(), step_search.new_record(), tmp_path / "steps.json", 60
+    )
+    solves = []
+    run = step_search.refute
+    monkeypatch.setattr(
+        step_search,
+        "refute",
+        lambda *a, **k: solves.append(a[3]) or run(*a, **k),
+    )
+    cell, named = (0, 0), ["row 1"]
+    assert not search._prove(Place(cell, (1,)), named)
+    made = len(solves)
+    # The grid that refuted it has the cell on 2, so taking 2 out is refuted
+    # without a solve of its own.
+    assert not search._prove(Place(cell, (1, 3, 4)), named)
+    assert len(solves) == made

@@ -613,3 +613,36 @@ def test_irreducible_and_propagation_check_their_input_as_prove_does():
             helper(_board(), {}, ["no-such-house"], Chain([A, B]))
         with pytest.raises(ValueError, match=r"'sneaky'.*\(0, 1\)"):
             helper(_board(), registry, ["sneaky"], Chain([A, C]))
+
+
+def test_irreducible_drops_a_constraint_every_grid_obeys_without_a_solve(monkeypatch):
+    # House ad ranges over cells that are one candidate each and agree, so it
+    # cannot be what the proof needs: no deletion trial is spent on it.
+    cands, registry, claim = _pair_step()
+    cands[D] = {4}
+    registry["ad"] = house([A, D])
+
+    def run(names):
+        result = []
+        n = _solves_made(
+            monkeypatch,
+            lambda: result.append(irreducible(cands, registry, names, claim)),
+        )
+        return result[0], n
+
+    with_ad, solves_with = run(["ad", "ab", "bc"])
+    without_ad, solves_without = run(["ab", "bc"])
+    assert (
+        with_ad == without_ad == IrreducibleResult("proved", ("ab", "bc"), None, True)
+    )
+    assert solves_with == solves_without
+
+
+def test_refute_stops_short_of_the_check_that_a_grid_is_left():
+    cands = _board({A: {1, 2}, B: {1, 2}, C: {1, 2}})
+    registry = {"ab": house([A, B]), "bc": house([B, C]), "ac": house([A, C])}
+    names = ["ab", "bc", "ac"]
+    assert step_prover.refute(cands, registry, names, Place(A, {1})).status == "proved"
+    assert prove(cands, registry, names, Place(A, {1})).status == "contradictory"
+    assert step_prover.admits_grid(cands, registry, names) is False
+    assert step_prover.admits_grid(cands, registry, ["ab"]) is True

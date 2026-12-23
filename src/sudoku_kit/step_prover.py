@@ -210,11 +210,12 @@ class _DeclaredCells(dict):
         raise KeyError(cell)
 
 
-def _post(m, x, name, poster):
+def _post(m, x, name, poster, board):
     # A poster sees only the cells it declares, so one that reaches for
     # another fails at the lookup instead of leaving it out of the witness.
+    # `board` is every cell of the board: `x` may hold only some of them.
     declared = {c: x[c] for c in poster.cells}
-    poster.post(m, _DeclaredCells(name, declared, x.keys() - declared.keys()))
+    poster.post(m, _DeclaredCells(name, declared, board - declared.keys()))
 
 
 def _variables(m, candidates):
@@ -270,10 +271,14 @@ class Step:
         return status, s
 
     def _solve(self, negation):
+        posters = (*self.named, *self.given_chains, ("negated claim", negation))
+        # A cell no poster touches is free, so it gets no variable.
+        touched = {c for _, p in posters for c in p.cells}
         m = cp_model.CpModel()
-        x = _variables(m, self.candidates)
-        for name, p in (*self.named, *self.given_chains, ("negated claim", negation)):
-            _post(m, x, name, p)
+        x = _variables(m, {c: d for c, d in self.candidates.items() if c in touched})
+        board = self.candidates.keys()
+        for name, p in posters:
+            _post(m, x, name, p, board)
         status, s = self._run(m)
         if status not in SOLVED:
             return status, None
@@ -288,34 +293,78 @@ class Step:
             timed_out = timed_out or status == UNKNOWN
         return (UNKNOWN if timed_out else cp_model.INFEASIBLE), None
 
-    def prove(self):
+    def refute(self):
+        """ "refuted" with a witness when some negation of the claim has a grid,
+        "timeout" when none does and one ran out of time, else "proved": every
+        negation is infeasible, which proves the claim only if some grid is
+        left (`admits_grid`)."""
         status, grid = self._first_grid(self.claim.negations(self.candidates))
         if status in SOLVED:
             return ProofResult("refuted", {c: grid[c] for c in sorted(self.shown())})
         if status == UNKNOWN:
             return ProofResult("timeout")
-        # Every negation is infeasible. That proves the claim only if some grid is
-        # left at all; none means the named constraints contradict themselves or
-        # the candidates, and would "prove" any claim.
+        return ProofResult("proved")
+
+    def admits_grid(self):
+        """Whether the named constraints, given chains and candidates admit
+        any grid: True, False, or None on a spent time limit."""
         status, _ = self._solve(ANY_GRID)
         if status == UNKNOWN:
+            return None
+        return status != cp_model.INFEASIBLE
+
+    def prove(self):
+        result = self.refute()
+        if result.status != "proved":
+            return result
+        # That proves the claim only if some grid is left at all; none means
+        # the named constraints contradict themselves or the candidates, and
+        # would "prove" any claim.
+        admits = self.admits_grid()
+        if admits is None:
             return ProofResult("timeout")
-        return ProofResult(
-            "contradictory" if status == cp_model.INFEASIBLE else "proved"
+        return ProofResult("proved" if admits else "contradictory")
+
+    def _settled(self, poster):
+        """Whether every cell of `poster` has one candidate. Only meant for a
+        step with a grid left: the constraint then holds on every grid there is,
+        since a violated one would have left none."""
+        return bool(poster.cells) and all(
+            len(self.candidates[c]) == 1 for c in poster.cells
         )
 
-    def irreducible(self):
-        result = self.prove()
+    def _trial_negations(self):
+        """The negations a deletion trial must find infeasible. A `Place`
+        takes one solve for all its removed digits, since a grid with the
+        cell on any of them is a grid for some single negation."""
+        if not isinstance(self.claim, Place):
+            return self.claim.negations(self.candidates)
+        removed = sorted(set(self.candidates[self.claim.cell]) - set(self.claim.digits))
+        if not removed:
+            return []
+        domain = cp_model.Domain.FromValues(removed)
+        cell = self.claim.cell
+        return [
+            Poster(
+                [cell],
+                lambda m, x: m.AddLinearExpressionInDomain(x[cell], domain),
+            )
+        ]
+
+    def irreducible(self, proved=False):
+        result = ProofResult("proved") if proved else self.prove()
         if result.status in ("refuted", "timeout"):
             return IrreducibleResult(result.status, None, result.witness)
-        negations = (
-            self.claim.negations(self.candidates)
-            if result.status == "proved"
-            else [ANY_GRID]
-        )
+        negations = self._trial_negations() if result.status == "proved" else [ANY_GRID]
 
         kept, checked = self, True
         for pair in self.named:
+            if result.status == "proved" and self._settled(pair[1]):
+                # Every grid obeys it, so removing it leaves a proof as it was.
+                kept = replace(
+                    kept, named=tuple(p for p in kept.named if p is not pair)
+                )
+                continue
             trial = replace(kept, named=tuple(p for p in kept.named if p is not pair))
             status, _ = trial._first_grid(negations)
             if status == cp_model.INFEASIBLE:
@@ -424,6 +473,7 @@ def irreducible(
     given: Iterable[Chain] = (),
     time_limit: float = 10.0,
     workers: int = 1,
+    proved: bool = False,
 ) -> IrreducibleResult:
     """An irreducible set of the named constraints behind `prove`'s verdict.
     Takes `prove`'s arguments and raises its ValueErrors.
@@ -436,10 +486,54 @@ def irreducible(
     last to keep it when there is a choice. The given chains always stay. The
     set is irreducible, not the smallest: another set may be shorter. Never
     changes `candidates`.
+
+    `proved=True` says the caller already got "proved" from `prove` on these
+    same arguments: the first proof is not run again.
     """
     return _step(
         candidates, registry, names, claim, given, time_limit, workers
-    ).irreducible()
+    ).irreducible(proved)
+
+
+def refute(
+    candidates: Mapping[Cell, Collection[int]],
+    registry: Mapping[str, Poster],
+    names: Iterable[str],
+    claim: Claim,
+    *,
+    given: Iterable[Chain] = (),
+    time_limit: float = 10.0,
+    workers: int = 1,
+) -> ProofResult:
+    """`prove` without its last solve: "proved" here means every negation of
+    the claim is infeasible, not yet that some grid is left (`admits_grid`).
+    Takes `prove`'s arguments and raises its ValueErrors."""
+    return _step(
+        candidates, registry, names, claim, given, time_limit, workers
+    ).refute()
+
+
+def admits_grid(
+    candidates: Mapping[Cell, Collection[int]],
+    registry: Mapping[str, Poster],
+    names: Iterable[str],
+    *,
+    given: Iterable[Chain] = (),
+    time_limit: float = 10.0,
+    workers: int = 1,
+) -> bool | None:
+    """Whether the constraints `names` picks, the `given` chains and the
+    candidates admit any grid: None when the solve spent `time_limit`.
+    Takes `prove`'s arguments and raises its ValueErrors."""
+    return _step(
+        candidates,
+        registry,
+        names,
+        Place(next(iter(candidates)), ()),
+        given,
+        time_limit,
+        workers,
+    ).admits_grid()
 
 
 def propagation(
