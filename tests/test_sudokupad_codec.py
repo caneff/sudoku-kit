@@ -6,20 +6,18 @@ import contextlib
 import hashlib
 import io
 import json
-import shutil
 import subprocess
 import urllib.error
 from pathlib import Path
 
 import pytest
-from link_helpers import needs_app
+from link_helpers import needs_app, needs_node
 from lzstring import LZString
 
 from sudoku_kit import sudokupad_codec
 
 FIXTURES = Path(__file__).parent / "sudokupad"
 HAR = Path(sudokupad_codec.default_har())
-needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 GOLDEN = [
     "scl-with-solution",
     "ctc-link",

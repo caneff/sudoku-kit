@@ -10,12 +10,28 @@ import zlib
 from pathlib import Path
 
 import pytest
+import sudokupad_render
 
 from sudoku_kit import link_codec, sudokupad_codec
 
+
+def _scripts_checkout():
+    """True when a `sudokupad-scripts` checkout sits in a directory above the
+    installed `sudokupad_render`, where its loader looks for the recording."""
+    here = Path(sudokupad_render.__file__).resolve()
+    return any(
+        (d / "sudokupad-scripts" / "live" / "cache.mjs").exists() for d in here.parents
+    )
+
+
+loader_available = bool(shutil.which("node")) and _scripts_checkout()
+needs_node = pytest.mark.skipif(
+    not loader_available,
+    reason="node, or the sudokupad-scripts checkout render's loader reads, is missing",
+)
 needs_app = pytest.mark.skipif(
-    not shutil.which("node") or not Path(sudokupad_codec.default_har()).exists(),
-    reason="node, or the recording of SudokuPad's app, is missing",
+    not loader_available or not Path(sudokupad_codec.default_har()).exists(),
+    reason="node, the sudokupad-scripts checkout, or the recording of SudokuPad's app, is missing",
 )
 
 

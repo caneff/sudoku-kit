@@ -7,14 +7,13 @@ returns a `Decoded`: the puzzle and the `form` (`scl`, `ctc`, `fpuzzles` or
 
 The reader itself lives in `sudokupad_render.codec`, its one home; this module
 re-exports its public names so callers import them from here. A missing node or
-recording is a `RuntimeError`, the environment's, never a bad link. The
-recording is the HAR file at `$SUDOKUPAD_HAR`, else
-`${XDG_CACHE_HOME:-~/.cache}/sudokupad-scripts/live/sudokupad.har` (`default_har`).
+recording is a `RuntimeError`, the environment's, never a bad link. A `ctc` or
+f-puzzles body runs in `node` over the recording of SudokuPad's app, which
+render's loader finds through a `sudokupad-scripts` checkout (with `npm
+install`) in a directory above the installed package.
 """
 
-import os
-from pathlib import Path
-
+from sudokupad_render import render_real
 from sudokupad_render.codec import (
     ENCODED_PREFIXES,
     FETCH_TIMEOUT_SECONDS,
@@ -37,11 +36,10 @@ __all__ = [
 
 
 def default_har():
-    """Where the recording of SudokuPad's app is read from."""
-    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return os.environ.get("SUDOKUPAD_HAR") or str(
-        Path(cache) / "sudokupad-scripts" / "live" / "sudokupad.har"
-    )
+    """The recording of SudokuPad's app, by the rule render's loader follows
+    (`$SUDOKUPAD_HAR`, else sudokupad-scripts' shared file). Only the tests read
+    it, to skip when it is missing."""
+    return str(render_real.default_har())
 
 
 def read_puzzle(source):
