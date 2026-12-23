@@ -42,7 +42,7 @@ failure; `--list` prints the suites. `just check` calls it, so CI runs it too.
 `--changed <base>` is accepted and runs the whole seam, since the full run takes seconds. There is no
 live layer.
 
-- **Seam**: `bash tests/all.sh`: ruff check, ruff format, the uv lock check,
+- **Seam**: `bash tests/all.sh`: the uv lock check, ruff check, ruff format,
   import-linter and pytest over `tests/`. The print test needs Chromium: run
   `uv run playwright install chromium` once per Playwright version (CI caches it)
 - **Blind to**: the consumers. grid-hunts and sudokumaker-custom-constraints
