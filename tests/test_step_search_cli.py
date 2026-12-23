@@ -386,23 +386,59 @@ def test_a_stuck_point_where_no_proof_timed_out_is_a_real_one(tmp_path):
     assert record["stuck"]["candidates"][0][0] == [1, 2, 3, 4]
 
 
-def test_a_placement_and_the_eliminations_it_is_made_of_share_their_solves(
-    tmp_path, monkeypatch
-):
+def _counting_search(tmp_path, monkeypatch):
     search = step_search.Search(
         _empty_grid(), step_search.new_record(), tmp_path / "steps.json", 60
     )
-    solves = []
-    run = step_search.refute
-    monkeypatch.setattr(
-        step_search,
-        "refute",
-        lambda *a, **k: solves.append(a[3]) or run(*a, **k),
+    calls = {"refute": [], "admits": 0}
+    refute, admits = step_search.refute, step_search.admits_grid
+
+    def counted_refute(*args, **kwargs):
+        calls["refute"].append(args[3])
+        return refute(*args, **kwargs)
+
+    def counted_admits(*args, **kwargs):
+        calls["admits"] += 1
+        return admits(*args, **kwargs)
+
+    monkeypatch.setattr(step_search, "refute", counted_refute)
+    monkeypatch.setattr(step_search, "admits_grid", counted_admits)
+    return search, calls
+
+
+def test_a_digit_a_refuting_grid_shows_is_not_solved_for_again(tmp_path, monkeypatch):
+    search, calls = _counting_search(tmp_path, monkeypatch)
+    named = ["row 1"]
+    assert not search._prove(Place((0, 0), (1,)), named)
+    made = len(calls["refute"])
+    # The refuting grid also puts some digit in every other cell of the row.
+    cell, digit = next(
+        (c, min(ds)) for c, ds in search.supported[("row 1",)].items() if c != (0, 0)
     )
-    cell, named = (0, 0), ["row 1"]
-    assert not search._prove(Place(cell, (1,)), named)
-    made = len(solves)
-    # The grid that refuted it has the cell on 2, so taking 2 out is refuted
-    # without a solve of its own.
-    assert not search._prove(Place(cell, (1, 3, 4)), named)
-    assert len(solves) == made
+    keep = tuple({1, 2, 3, 4} - {digit})
+    assert not search._prove(Place(cell, keep), named)
+    assert len(calls["refute"]) == made
+
+
+def test_a_placement_and_the_eliminations_it_is_made_of_share_their_solves(
+    tmp_path, monkeypatch
+):
+    search, calls = _counting_search(tmp_path, monkeypatch)
+    named = ["row 1"]
+    assert not search._prove(Place((0, 0), (1,)), named)
+    made = len(calls["refute"])
+    # Taking 2 out of the cell is what the placement's first solve asked.
+    assert not search._prove(Place((0, 0), (1, 3, 4)), named)
+    assert len(calls["refute"]) == made
+
+
+def test_a_grid_is_checked_for_once_per_constraint_set_and_candidates(
+    tmp_path, monkeypatch
+):
+    search, calls = _counting_search(tmp_path, monkeypatch)
+    named = ["row 1", "column 1"]
+    # Every digit but one of the corner is taken out, then of its neighbour.
+    for cell in ((0, 0), (0, 1)):
+        search._prove(Place(cell, (1, 2, 3, 4)), named)
+        search._prove(Place(cell, (1, 2, 3, 4)), named)
+    assert calls["admits"] == 1

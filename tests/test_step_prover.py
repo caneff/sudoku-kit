@@ -671,3 +671,16 @@ def test_a_deletion_trial_solves_once_however_many_digits_the_claim_removes(
     n = _solves_made(monkeypatch, lambda: irreducible(cands, registry, names, claim))
     # prove: three negations and the grid check; then one solve per trial.
     assert n == 4 + 3
+
+
+def test_irreducible_told_the_claim_is_proved_does_not_prove_it_again(monkeypatch):
+    cands, registry, claim = _pair_step()
+    names = ["ab", "bc"]
+    ordinary = _solves_made(
+        monkeypatch, lambda: irreducible(cands, registry, names, claim)
+    )
+    told = _solves_made(
+        monkeypatch, lambda: irreducible(cands, registry, names, claim, proved=True)
+    )
+    # prove is the negation's solve and the check that a grid is left.
+    assert told == ordinary - 2
