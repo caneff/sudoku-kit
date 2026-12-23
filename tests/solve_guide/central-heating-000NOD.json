@@ -1,11 +1,11 @@
 {
  "id": "sxsm_ChinStrap_b3757a684c16623388f41df53dd60ed0",
  "metadata": {
+  "solution": "....4..1432..3214.12143..4321..1....",
   "source": "Sudoku Maker v2025.05.11-efb8022",
   "title": "Central Heating",
   "author": "ChinStrap",
-  "rules": "Normal 4x4 sudoku rules apply.\n\nNumbered Rooms: All outside cells on a clue must contain a digit. That digit must also appear in the Nth position looking into the grid in the row/column, where N is the digit in the first position.\n\nThermometers: Digits on a thermometer must increase from the bulb.",
-  "solution": "....4..1432..3214.12143..4321..1...."
+  "rules": "Normal 4x4 sudoku rules apply.\n\nNumbered Rooms: All outside cells on a clue must contain a digit. That digit must also appear in the Nth position looking into the grid in the row/column, where N is the digit in the first position.\n\nThermometers: Digits on a thermometer must increase from the bulb."
  },
  "cages": [
   {
@@ -183,9 +183,6 @@
    ],
    "unique": true,
    "hidden": true
-  },
-  {
-   "value": "solution: ....4..1432..3214.12143..4321..1...."
   }
  ],
  "cells": [

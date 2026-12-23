@@ -25,8 +25,10 @@ and grid-hunts. Neither imports the step prover.
   id is resolved with one GET of `sudokupad.app/api/puzzle/<id>`. A plain `scl` body decodes
   in Python; the other forms run SudokuPad's own loader in `node` over a recording of the app
   (`$SUDOKUPAD_HAR`, else `${XDG_CACHE_HOME:-~/.cache}/sudokupad-scripts/live/sudokupad.har`,
-  which sudokupad-scripts' live harness and sudokupad-render keep fresh), so they need `node`
-  and that recording.
+  which sudokupad-scripts' live harness and sudokupad-render keep fresh), so they need `node`,
+  that recording, and a `sudokupad-scripts` checkout (with `npm install`) in a directory
+  above the install, where sudokupad-render's loader looks for the recording. The reader is
+  sudokupad-render's; this module re-exports it.
 - `sudoku_kit.step_prover`: `prove`, which reports whether a step's claim
   (`Chain`, `Place` or `Either`) is `proved` from its named constraints,
   `refuted` with a witness, `contradictory` or `timeout`. `irreducible`

@@ -4,7 +4,11 @@ version = "0.2.0"
 description = "CP-SAT helpers, the SudokuMaker link codec and a five-status uniqueness check"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["lzstring>=1.0.4", "ortools>=9.15"]
+dependencies = [
+    "lzstring>=1.0.4",
+    "ortools>=9.15",
+    "sudokupad-render",
+]
 
 [project.scripts]
 solve-guide = "sudoku_kit.solve_guide:main"
@@ -36,3 +40,6 @@ type = "private_modules"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+sudokupad-render = { git = "https://github.com/caneff/sudokupad-render" }
