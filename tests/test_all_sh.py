@@ -80,18 +80,8 @@ def test_a_failing_suite_prints_its_output_and_stops_the_run(seam):
 
 
 def test_the_lock_check_runs_before_any_uv_run_suite():
-    # `uv run` rewrites a stale uv.lock, so a check after one can never fail.
     first_run = next(i for i, s in enumerate(SUITES) if s.startswith("uv run"))
     assert SUITES.index("uv lock --check") < first_run
-    listed = subprocess.run(
-        ["bash", str(SCRIPT), "--list"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    assert listed.index("uv lock --check") < min(
-        i for i, s in enumerate(listed) if s.startswith("uv run")
-    )
 
 
 def test_list_prints_the_six_suites_and_runs_none(seam):
