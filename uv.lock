@@ -718,6 +718,7 @@ source = { editable = "." }
 dependencies = [
     { name = "lzstring" },
     { name = "ortools" },
+    { name = "sudokupad-render" },
 ]
 
 [package.dev-dependencies]
@@ -733,6 +734,7 @@ dev = [
 requires-dist = [
     { name = "lzstring", specifier = ">=1.0.4" },
     { name = "ortools", specifier = ">=9.15" },
+    { name = "sudokupad-render", git = "https://github.com/caneff/sudokupad-render" },
 ]
 
 [package.metadata.requires-dev]
@@ -742,6 +744,14 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
     { name = "shellcheck-py" },
+]
+
+[[package]]
+name = "sudokupad-render"
+version = "0.1.0"
+source = { git = "https://github.com/caneff/sudokupad-render#6513aad3c32caadf6bac766744182c7f1bbd366e" }
+dependencies = [
+    { name = "lzstring" },
 ]
 
 [[package]]

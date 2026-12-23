@@ -1,11 +1,11 @@
 {
  "id": "sxsm_ChinStrap_c918e57bd30920cf84383daf4e04c455",
  "metadata": {
+  "solution": ".24....4321..1243.13412..2134.......",
   "source": "Sudoku Maker v2025.05.11-efb8022",
   "title": "Berlin Hostel",
   "author": "ChinStrap",
-  "rules": "Normal 4x4 sudoku rules apply.\n\nNumbered Rooms: All outside cells on a clue must contain a digit. That digit must also appear in the Nth position looking into the grid in the row/column, where N is the digit in the first position.\n\nGerman Whisper: Adjacent digits on the line must have a difference of at least 2.",
-  "solution": ".24....4321..1243.13412..2134......."
+  "rules": "Normal 4x4 sudoku rules apply.\n\nNumbered Rooms: All outside cells on a clue must contain a digit. That digit must also appear in the Nth position looking into the grid in the row/column, where N is the digit in the first position.\n\nGerman Whisper: Adjacent digits on the line must have a difference of at least 2."
  },
  "cages": [
   {
@@ -183,9 +183,6 @@
    ],
    "unique": true,
    "hidden": true
-  },
-  {
-   "value": "solution: .24....4321..1243.13412..2134......."
   }
  ],
  "cells": [
