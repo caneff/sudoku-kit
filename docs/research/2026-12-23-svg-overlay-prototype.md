@@ -16,8 +16,8 @@ givens, black dots and Dutch whisper lines, SudokuPad `cellSize` 50.
 
 **State: made up, not from a solve.** I picked every digit, centre mark,
 colour and mark by hand, and never ran a search or read a solution, so no cell
-shows a real step. Some of it breaks Sudoku rules (a `2` and a `9` side by
-side under a whisper line, for example); it is there to show each mark kind.
+shows a real step. It is there to show each mark kind, and I did not check it against the
+puzzle's rules.
 It is `made-up-state.json`, in the shape `guide_grids.requests` gives, and
 shows:
 
@@ -71,7 +71,7 @@ SudokuPad's own. Differences that remain:
    between the left and the right, and 8.4 percent between the right and the
    base it is drawn on (my page re-draws the base in Chromium, which softens
    the thin lines a little). SudokuPad draws them a hair sharper in the left
-   render. The whole-image figure (6.8 percent of pixels differ, left against
+   render (`crop-grid-lines.png`, left, base and right of one empty stretch). The whole-image figure (6.8 percent of pixels differ, left against
    right) is mostly this, not the marks.
 
 3. **The measured values needed tuning.** All found by comparing against the
