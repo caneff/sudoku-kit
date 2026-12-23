@@ -163,8 +163,8 @@ again.
 
 The command writes no `guide.html` and exits 2, naming the problem, when the
 guide file fails one of the checks below. A file that is wrong whatever the
-step record holds (all but the coverage, supposition-digit and early-removal
-digit checks) is refused before the search; the others after it. Either way a `guide.html`
+step record holds (all but the coverage, supposition and early-removal
+checks) is refused before the search; the others after it. Either way a `guide.html`
 an earlier run left is removed. The guide file:
 
 - is not JSON, or is not an object with `version` 1 (the integer) and an
@@ -187,6 +187,16 @@ an earlier run left is removed. The guide file:
   in the idea's before grid (the candidates before its first step, less every
   earlier idea's early removals), or whose assumed digit the idea's explained
   steps do not eliminate. The message names the key idea, cell and digit;
+- has a supposition whose chain does not follow by propagation, always
+  checked on the idea's before grid over every constraint of the rules file:
+  a forced digit that does not follow from the assumed digit and the forced
+  digits before it (the message names the key idea, the link's position, its
+  cell and digit); a chain that reaches no contradiction, meaning no cell
+  left with no candidate and no constraint with no completion (names the key
+  idea); or a `breaks` cell outside that contradiction (names the cell). An
+  empty `forces` passes when the assumed digit alone clashes. A solve that
+  spends `--proof-limit` leaves the supposition unchecked: the command exits
+  5 naming the key idea, and writes no `guide.html`;
 - has an early removal that is not an object with `cell` and `digits`, names
   a cell outside the grid, or has an empty `digits` or a digit outside 1 to
   the board size;

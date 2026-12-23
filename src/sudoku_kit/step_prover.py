@@ -71,6 +71,14 @@ class PropagationResult(NamedTuple):
     eliminations: tuple[Elimination, ...]
 
 
+class Settled(NamedTuple):
+    """`candidates` after propagation stopped. `emptied` is the cells left
+    with no candidate, the contradiction: empty when propagation reached none."""
+
+    candidates: dict[Cell, set[int]]
+    emptied: tuple[Cell, ...]
+
+
 @dataclass(frozen=True)
 class Poster:
     """A constraint: the `cells` it ranges over, each once, and
@@ -393,6 +401,15 @@ class Step:
                 return PropagationResult(False, tuple(eliminations))
         return PropagationResult(True, tuple(eliminations))
 
+    def settle(self):
+        """Propagation over the named constraints and given chains from the
+        candidates as they stand, with no claim and no check that they admit a
+        grid: a contradiction is an answer here, not an error."""
+        candidates = {c: set(d) for c, d in self.candidates.items()}
+        units = [*self.named, *self.given_chains]
+        self._propagate(candidates, units, [])
+        return Settled(candidates, tuple(c for c, d in candidates.items() if not d))
+
     def _unsupported(self, by, poster, candidates):
         cells = poster.cells
         supported = {c: set() for c in cells}
@@ -566,3 +583,22 @@ def propagation(
     return _step(
         candidates, registry, names, claim, given, time_limit, workers
     ).propagation()
+
+
+def settle(
+    candidates: Mapping[Cell, Collection[int]],
+    registry: Mapping[str, Poster],
+    names: Iterable[str],
+    *,
+    given: Iterable[Chain] = (),
+    time_limit: float = 10.0,
+    workers: int = 1,
+) -> Settled:
+    """The candidates one-constraint propagation leaves, and the cells it
+    emptied. Takes `prove`'s arguments, less the claim, and raises its
+    ValueErrors; unlike `propagation` it does not refuse candidates that admit
+    no grid. Raises TimeoutError when one solve spends `time_limit` seconds.
+    Never changes `candidates`."""
+    return _step(
+        candidates, registry, names, Either(()), given, time_limit, workers
+    ).settle()

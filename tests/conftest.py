@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from sudoku_kit import guide_file
 from sudoku_kit.solve_guide import main
 
 DIAGONAL_DOTS = Path(__file__).parent / "solve_guide" / "diagonal-dots-000HUJ.json"
@@ -37,3 +38,11 @@ def diagonal_dots_steps(diagonal_dots_run):
 def diagonal_dots_record(diagonal_dots_run):
     out, *_ = diagonal_dots_run
     return json.loads((out / "steps.json").read_text())
+
+
+@pytest.fixture
+def chain_unchecked(monkeypatch):
+    """For a suite that tests how a supposition is drawn, on made-up
+    suppositions no propagation follows: `guide_file.check` skips the chain
+    check (`tests/test_guide_chain.py` owns it)."""
+    monkeypatch.setattr(guide_file, "_check_chain", lambda *args: None)

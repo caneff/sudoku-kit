@@ -26,6 +26,8 @@ from guide_helpers import (
 )
 from playwright.sync_api import sync_playwright
 
+from sudoku_kit import guide_file as guide_file_module
+
 A4_POINTS = (595.28, 841.89)
 MARGIN_POINTS = 15 / 25.4 * 72
 CARDS = 5
@@ -61,6 +63,14 @@ def _tint_cards(page):
         for k in range(1, CARDS + 1)
     )
     return page.replace("</head>", f"<style>{rules}</style></head>")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def chain_unchecked_for_module():
+    """These tests draw made-up suppositions: skip the chain check."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(guide_file_module, "_check_chain", lambda *args: None)
+        yield
 
 
 @pytest.fixture(scope="module")

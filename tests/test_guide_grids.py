@@ -428,6 +428,7 @@ def test_a_mark_supposition_or_early_removal_can_name_a_cell_left_of_or_above_th
     assert read["early_removals"] == [((-1, 3), 1)]
 
 
+@pytest.mark.usefixtures("chain_unchecked")
 def test_the_grids_and_the_page_write_an_outside_cells_name_back():
     record = make_record(make_step(["sky-row"], (2, -1), [1]))
     supposition = {

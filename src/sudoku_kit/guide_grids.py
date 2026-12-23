@@ -227,13 +227,13 @@ def _idea(rules, registry, entry, held, record):
     )
 
 
-def grids(rules, record, guide):
+def grids(rules, record, guide, proof_limit=60.0):
     """{"guide", "start", "ideas", "stuck"}: `guide`, a guide file as JSON
     parses it, checked against `record` (refused as `guide_file.check` does),
     and its grid requests by place: `ideas` one {"before", "after"[,
     "suppose"]} per key idea in file order, `stuck` None unless the record
     ends stuck."""
-    guide = guide_file.check(rules, record, guide)
+    guide = guide_file.check(rules, record, guide, proof_limit)
     before = guide_file.states(rules, record)
     registry = rules_file.registry(rules)
     ideas, early = [], {}

@@ -59,7 +59,8 @@ Exit codes:
   (`checks.json` says so; nothing is searched), the stored-solution check or
   proving the step record again timed out (nothing is written), or the search
   found no step but some proof timed out (`steps.json` holds the stuck point
-  and the timeouts; a higher `--proof-limit` may go on).
+  and the timeouts; a higher `--proof-limit` may go on), or checking a
+  supposition's chain by propagation hit `--proof-limit` (no `guide.html`).
 - 6: the guide is not built: `<dir>/<id>.png` is missing, or is not a whole
   PNG (empty or cut short), for some grid request.
   The missing ids print one per line after `missing grid images:`, and
@@ -219,10 +220,13 @@ def main(argv=None):
         )
         return code
     try:
-        grids = guide_grids.grids(rules, record, guide)
+        grids = guide_grids.grids(rules, record, guide, args.proof_limit)
     except ValueError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 2
+    except TimeoutError as e:
+        print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
+        return 5
     requests = guide_grids.page_order(grids)
     args.grids.mkdir(parents=True, exist_ok=True)
     _write(grids_path, requests)
