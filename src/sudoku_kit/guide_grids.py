@@ -1,17 +1,20 @@
-"""The grids a solve guide needs, as requests for SudokuPad to draw (spec
-#158).
+"""The grids a solve guide needs, as drawings over one SudokuPad image (specs
+#158 and #204).
 
 `grids(rules, record, guide)` checks the guide file and names each grid by
 its place on the page: `start`, then per key idea its `before`, `after` and,
 when it argues one, `suppose`, then `stuck` when the record ends stuck.
-`requests(...)` is the same grids as one list in page order, as `grids.json`
-holds them. A request is `{"id", "actions", "cosmetics"}`: `actions` the
-SudokuPad action strings that draw the grid on the puzzle's own board,
-`cosmetics` the `lines` and `overlays` the idea's marks add in SudokuPad
-puzzle field shapes, and `id` a hash of both and of the rules file, so equal
-drawings of one puzzle hash equal and a renderer skips a grid it has drawn,
-while another puzzle's picture never answers for it. `missing(requests,
-images)` is the ids with no whole PNG among `images`.
+`page_order(grids)` is the same grids as one list in page order. A grid is
+`{"id", "actions", "cosmetics"}`: `actions` the SudokuPad action strings that
+draw it on the puzzle's own board, `cosmetics` the `lines` and `overlays` the
+idea's marks add in SudokuPad puzzle field shapes, and `id` a hash of both and
+of the rules file. `guide_overlay` draws a grid as SVG marks over SudokuPad's
+base image.
+
+SudokuPad draws only the base image, the puzzle with no actions and no
+cosmetics, which is the `start` grid. `requests(...)` is that one grid, as
+`grids.json` holds it, and `missing(requests, images)` is the ids with no whole
+PNG among `images`.
 
 What a grid shows (`docs/guide-file.md`):
 
@@ -276,8 +279,9 @@ def page_order(grids):
 
 
 def requests(rules, record, guide):
-    """`grids`' requests as one list in page order."""
-    return page_order(grids(rules, record, guide))
+    """The requests for SudokuPad to draw: just the base image, `start`. The
+    guide file is checked first, as `grids` does."""
+    return [grids(rules, record, guide)["start"]]
 
 
 def missing(requests, images):

@@ -64,8 +64,10 @@ def test_the_command_draws_a_guide_file_built_from_its_own_step_record(
     assert "r1c123 lose 4, from row 1." in lines
     assert not [line for line in lines for clue in CLUE_IDS if clue in line]
     assert "Also in this stretch" in page
-    # the starting grid, two ideas' before and after, one supposition
-    assert page.count("data:image/png;base64,") == 1 + 2 * 2 + 1
+    # one base image, drawn for the starting grid, two ideas' before and after
+    # and one supposition
+    assert page.count("data:image/png;base64,") == 1
+    assert page.count('<svg class="board"') == 1 + 2 * 2 + 1
     assert "@page { size: A4; margin: 15mm; }" in page
 
     skipping = guide_for(record)

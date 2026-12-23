@@ -2,10 +2,10 @@
 
 The guide file holds every word of a solve guide. The `/solve-guide` skill
 writes it after reading the step record. `solve-guide --guide <file> --grids <dir>`
-checks it against the step record, writes `<dir>/grids.json`, the requests for
-the grids (`sudoku_kit.guide_grids`, below), and draws the page as `guide.html`
-(`sudoku_kit.guide_file` checks it, `sudoku_kit.guide_html` draws it) once
-SudokuPad's picture of every grid is in `<dir>`. The library works every grid out from the
+checks it against the step record, writes `<dir>/grids.json`, the one request
+SudokuPad is sent (`sudoku_kit.guide_grids`, below), and draws the page as
+`guide.html` (`sudoku_kit.guide_file` checks it, `sudoku_kit.guide_html` draws
+it) once SudokuPad's picture of the bare puzzle is in `<dir>`. The library works every grid out from the
 step record, so a grid never shows an elimination the search did not prove.
 The words can still be wrong, but they never change what a grid shows.
 
@@ -129,12 +129,11 @@ loudly rather than going missing from the page.
   centre marks in every unsolved cell it has narrowed; a cell still holding
   every digit stays blank.
 
-## Grid requests
+## Grids and the one request
 
-`solve-guide --guide <file> --grids <dir>` writes `<dir>/grids.json`, a list
-with one request per grid in page order: the starting grid, each key idea's
-before and after (then its supposition's grid when it has one), and the stuck
-point when the record ends stuck. A request is `{"id", "actions",
+The library works out every grid of the page: the starting grid, each key
+idea's before and after (then its supposition's grid when it has one), and the
+stuck point when the record ends stuck. A grid is `{"id", "actions",
 "cosmetics"}`. `actions` are the SudokuPad action strings that draw the
 grid: `sl:<cell>` selects a cell, `vl:<digit>` places a digit, `cd:<digit>`
 adds a centre mark, `co:<colour>` shades it and `ds` deselects. A given is the
@@ -151,15 +150,32 @@ on both. A supposition's grid enters the assumed digit with colour `7`, enters
 each forced digit and writes its order as overlay text in the cell's top-left
 corner (in `cosmetics`; SudokuPad hides a corner mark under an entered value),
 and colours the clash cells `2`.
+
+SudokuPad draws none of them. `solve-guide --guide <file> --grids <dir>` writes
+`<dir>/grids.json` with one request, the starting grid: the puzzle with no
+actions and no cosmetics. The page holds that image once, as a data URI, and
+draws every grid as SVG over it (`sudoku_kit.guide_overlay`): the shading of
+a cell goes through the image as a mask, so the clue lines stay on top of it
+(a thin pale seam beside a line is accepted); digits, centre marks, arrows,
+circles and labels are drawn in SudokuPad's own sizes and colours, in a
+Roboto subset the page carries, so no mark depends on the reader's fonts. The
+sizes of an arrow's line, a circle's border and a label are in the puzzle's own
+pixels and scale by 64 over its `cellSize`, which is 50 when the puzzle states
+none.
 `--grids` and `--guide` go together: either alone exits 2. A refused guide file
 removes the `grids.json` an earlier run left.
 
-The skill renders each request and saves the PNG as `<dir>/<id>.png`. The page
-is written only when every id has its PNG, each embedded as a data URI. A file
-that is not a whole PNG (empty, or cut short before its end chunk) counts as
-missing. While any is missing no page is written, an earlier `guide.html` is removed, and the
-command exits 6 listing the missing ids, so the skill renders those and runs it
-again.
+The skill renders the request (`render_grids.py`) and gets three files beside
+each other: `<dir>/<id>.png`, `<dir>/<id>.viewbox` (the board's viewBox,
+`x y w h`, 64 units per cell) and `<dir>/board.json` (`{"top", "left",
+"cellSize"}`: the regions' corner on SudokuPad's sheet, in cells, and the
+puzzle's stated cell size, `null` for none). The page reads the last two to
+place its marks, a board drawn inside a ring of outside cells included. The page
+is written only when all three are there. A PNG that is not whole (empty, or
+cut short before its end chunk) counts as missing. While one is missing no page is
+written, an earlier `guide.html` is removed, and the command exits 6 listing
+the image's id, so the skill renders it and runs the command again. A
+`.viewbox` or `board.json` that is there but unreadable exits 2 naming the file.
 
 ## Refusals
 

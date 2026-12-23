@@ -69,8 +69,8 @@ A short document for a stuck solver showing the key ideas of one puzzle, the
 break-in first, each drawn as a before and an after grid, with the fill
 between them summed up in one sentence per stretch. The `/solve-guide` skill
 writes its words as a guide file; the library checks that file against the
-step record, says what each grid shows, and builds the page from the grids
-SudokuPad draws.
+step record, says what each grid shows, and builds the page from the one
+image SudokuPad draws, with each grid's marks as SVG over it.
 _Avoid_: Walkthrough, solution, write-up
 
 **Guide file**:

@@ -55,11 +55,11 @@ and grid-hunts. Neither imports the step prover.
   `render.html`, then runs the step search (`steps.json`, resumed when
   present) and writes `grids.json` and `guide.html` from the guide file `--guide`
   names with `--grids <dir>` (`docs/guide-file.md`, written by the
-  `/solve-guide` skill); `guide.html` waits for SudokuPad's `<id>.png` of every
-  grid in that directory; without `--guide`, no guide is written. `--hint`/`--named` add a checked step and `--image`
+  `/solve-guide` skill); `guide.html` waits for SudokuPad's one render of the bare puzzle in that
+  directory (`<id>.png`, `<id>.viewbox` and `board.json`) and draws every grid as SVG over it; without `--guide`, no guide is written. `--hint`/`--named` add a checked step and `--image`
   puts the original beside the render. Exit codes are in its docstring: 0
   done, 1 a check failed, 2 unreadable input or a refused guide file, 3
-  stuck, 4 a hint refuted or not provable, 5 a time limit, 6 grid images missing.
+  stuck, 4 a hint refuted or not provable, 5 a time limit, 6 the base image or its position files missing.
 - `sudoku_kit.deduction_lines`: `uv run solve-deductions <output directory>`
   prints a `solve-guide` run's step record as one line per deduction (its
   steps, what each cell loses or is and what it has left, and its constraints
@@ -68,8 +68,9 @@ and grid-hunts. Neither imports the step prover.
 - `sudoku_kit.step_search`: the step search and the step record.
 - `sudoku_kit.guide_file`: the guide file the `/solve-guide` skill writes
   (`docs/guide-file.md`): reading it and checking it against the step record.
-- `sudoku_kit.guide_html`: the solve guide page, built from SudokuPad's grid
-  images, and the plain render for the import check.
+- `sudoku_kit.guide_html`: the solve guide page, built from one SudokuPad base
+  image with each grid's marks as SVG over it (`sudoku_kit.guide_overlay`), and
+  the plain render for the import check.
 - `sudoku_kit.uniqueness`: `check_uniqueness`, which reports `unique`,
   `not_unique`, `infeasible`, `timeout` or `invalid`.
 

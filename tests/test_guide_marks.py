@@ -5,7 +5,7 @@ Blind to: SudokuPad. Whether the cosmetics draw as meant is sudokupad-render's
 suite and a run by hand.
 """
 
-import base64
+import re
 
 import pytest
 from guide_helpers import (
@@ -13,17 +13,15 @@ from guide_helpers import (
     RULES,
     SIX,
     build_page,
+    drawings,
     fill_entry,
     grid_cells,
     guide_file,
     key_entry,
     make_record,
-    png,
     toy_requests,
     two_ideas,
 )
-
-from sudoku_kit import guide_grids, guide_html
 
 pytestmark = pytest.mark.usefixtures("chain_unchecked")
 
@@ -85,7 +83,7 @@ def test_the_forced_order_is_part_of_the_supposition_grids_id():
 
 def test_a_given_is_the_puzzles_own_and_is_not_drawn_in_a_supposition():
     rules = RULES | {"givens": [{"cell": [3, 3], "digit": 1}]}
-    grid = grid_cells(guide_grids.requests(rules, RECORD, _supposed())[3])
+    grid = grid_cells(drawings(rules, RECORD, _supposed())[3])
 
     assert "r4c4" not in grid
 
@@ -203,7 +201,7 @@ def test_the_page_puts_the_supposition_picture_on_its_own_row_under_the_grids():
     suppose = card.index('class="grids suppose"')
     text = card.index('<div class="text">')
     assert grids < suppose < text
-    assert card.count("<img") == 3
+    assert card.count("<svg") == 3
     assert "r1c1" in card[suppose:text]
 
 
@@ -219,17 +217,10 @@ def test_a_chain_claims_arrows_are_drawn_on_both_of_the_ideas_grids():
 
 
 def test_the_cards_pictures_are_before_then_after_then_the_supposition():
-    grids = guide_grids.grids(RULES, RECORD, _supposed())
-    idea = grids["ideas"][0]
-    pictures = {
-        r["id"]: png(shade=k * 40) for k, r in enumerate(guide_grids.page_order(grids))
-    }
-    page = guide_html.guide_page(RULES, RECORD, grids, pictures)
+    page = build_page(RULES, RECORD, _supposed())
     card = page.split('data-key="1"')[1].split("</section>")[0]
 
-    shown = [
-        card.index(base64.b64encode(pictures[idea[place]["id"]]).decode())
-        for place in ("before", "after", "suppose")
-    ]
-    assert shown == sorted(shown)
+    labels = re.findall(r'<svg class="board"[^>]*aria-label="([^"]*)"', card)
+
+    assert labels == ["key idea 1, before", "key idea 1, after", "Suppose r1c1 were 4"]
     assert card.index("Before") < card.index("After")

@@ -34,6 +34,7 @@ SUPPOSE = {"assume": {"cell": "r1c1", "digit": 4}, "forces": [], "breaks": ["r1c
 A4_CONTENT_PX = (680, 1009)  # the printable box at 96 dpi, 15 mm margins
 OLD_GRID_PX = 16 * 16  # the fixed 16rem width #171 replaced
 LONG_WORDS = tuple(("Because the pair must differ. " * 13).strip() for _ in range(3))
+PAGE_SCALE = b".23999999 0 0 -.23999999"
 CLIP = re.compile(rb"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re\nW\* n")
 FILL = re.compile(rb"([\d.]+) ([\d.]+) ([\d.]+) rg")
 
@@ -98,7 +99,9 @@ def _pages(pdf):
             streams.append(zlib.decompress(m.group(1)))
         except zlib.error:
             continue
-    return [s for s in streams if CLIP.search(s)]
+    # a page's stream opens under the .24 scale; the guide's SVGs add form
+    # streams (clips, masks) of their own that carry a clip rectangle too
+    return [s for s in streams if s.startswith(PAGE_SCALE) and CLIP.search(s)]
 
 
 def _cards_on(stream):
@@ -154,7 +157,7 @@ _GRID_WIDTHS = (
     "() => [...document.querySelectorAll('section.key')].map(card => ({"
     "row: card.querySelector('.grids').getBoundingClientRect().width,"
     "gap: parseFloat(getComputedStyle(card.querySelector('.grids')).columnGap),"
-    "images: [...card.querySelectorAll('img.grid')]"
+    "images: [...card.querySelectorAll('svg.board')]"
     ".map(img => img.getBoundingClientRect().width)}))"
 )
 
@@ -182,7 +185,7 @@ _SUPPOSE_ROW = (
     "() => { const card = document.querySelector('section.key');"
     "const box = el => el.getBoundingClientRect();"
     "return {card: box(card).height,"
-    "grid: box(card.querySelector('.suppose img.grid')),"
+    "grid: box(card.querySelector('.suppose svg.board')),"
     "text: box(card.querySelector('.text'))}; }"
 )
 

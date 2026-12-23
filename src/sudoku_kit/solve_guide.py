@@ -24,13 +24,16 @@ one, for the import comparison. After the search, whether it solved, stopped
 or got stuck, it writes `grids.json` and `guide.html` (`guide_html`) from the
 guide file `--guide` names (`docs/guide-file.md`); `--guide` and `--grids
 <dir>` go together, and either alone is refused (exit 2). `<dir>/grids.json`
-holds the requests for the grids of the guide (`guide_grids`). SudokuPad draws
-them, and the page is written only once `<dir>/<id>.png` exists for every
-request id: each key idea's before and after side by side, the fill between
-them as the guide file words it, the image once at the top, every picture
-embedded as a data URI. While any picture is missing no page is written and the
-command exits 6 listing the missing ids, so the skill renders those and runs
-it again. The `/solve-guide` skill writes the guide file, so without `--guide`
+holds one request, the base image: the puzzle with no actions and no
+cosmetics (`guide_grids`). SudokuPad draws it, and the page is written only
+once `<dir>/<id>.png`, `<dir>/<id>.viewbox` and `<dir>/board.json` exist, the
+last two as `render_grids.py` writes them beside the PNG (`guide_overlay`). The
+page holds that image once, as a data URI, and draws each key idea's before and
+after side by side, and the rest of the grids, as SVG marks over it, with the
+fill between them as the guide file words it and the original image once at
+the top. While the PNG, the `.viewbox` or `board.json` is missing no page is
+written and the command exits 6 listing the id of the base image, so the skill
+renders it and runs it again. The `/solve-guide` skill writes the guide file, so without `--guide`
 the command still checks and searches but writes no guide, and says so. A
 `guide.html` or `grids.json` an earlier run left is removed as soon as this
 run writes anything, or when it refuses the guide file, so the directory never
@@ -51,6 +54,9 @@ Exit codes:
   written. A guide file that is well formed but does not cover the step
   record, or whose supposition or early removals do not fit it, is refused
   after the search: every file but `guide.html` and `grids.json` is written.
+  So is a `.viewbox` or `board.json` beside the base image that is present but
+  does not read (`guide_overlay.load_board`): every file but `guide.html` is
+  written.
 - 3: the search is stuck: no claim proved and no proof timed out.
 - 4: a hint was refuted or is not provable from the named constraints (a
   timed-out proof is not included: it is 5).
@@ -61,10 +67,11 @@ Exit codes:
   found no step but some proof timed out (`steps.json` holds the stuck point
   and the timeouts; a higher `--proof-limit` may go on), or checking a
   supposition's chain by propagation hit `--proof-limit` (no `guide.html`).
-- 6: the guide is not built: `<dir>/<id>.png` is missing, or is not a whole
-  PNG (empty or cut short), for some grid request.
-  The missing ids print one per line after `missing grid images:`, and
-  `grids.json` holds their requests. Every other file is written, and the
+- 6: the guide is not built: the base image's `<dir>/<id>.png` is missing, or
+  is not a whole PNG (empty or cut short), or its `<dir>/<id>.viewbox` or
+  `<dir>/board.json` is missing.
+  The id prints on a line after `missing grid images:`, and `grids.json` holds
+  its request. Every other file is written, and the
   code outranks 3 when the search is also stuck.
 """
 
@@ -78,6 +85,7 @@ from sudoku_kit import (
     guide_file,
     guide_grids,
     guide_html,
+    guide_overlay,
     rules_file,
     step_search,
     sudokupad_codec,
@@ -227,7 +235,7 @@ def main(argv=None):
     except TimeoutError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 5
-    requests = guide_grids.page_order(grids)
+    requests = [grids["start"]]  # the base image: the puzzle with no marks
     args.grids.mkdir(parents=True, exist_ok=True)
     _write(grids_path, requests)
     images = {
@@ -235,13 +243,28 @@ def main(argv=None):
         for r in requests
         if (args.grids / f"{r['id']}.png").is_file()
     }
-    missing = guide_grids.missing(requests, images)
+    ids = [r["id"] for r in requests]
+    missing = list(
+        dict.fromkeys(
+            [
+                *guide_grids.missing(requests, images),
+                *guide_overlay.missing_files(args.grids, ids),
+            ]
+        )
+    )
     if missing:
         print("missing grid images:")
         for grid_id in missing:
             print(f"  {grid_id}")
         return 6
-    page_path.write_text(guide_html.guide_page(rules, record, grids, images, image))
+    try:
+        board = guide_overlay.load_board(args.grids, grids["start"]["id"])
+    except ValueError as e:
+        print(f"solve-guide: {e}", file=sys.stderr)
+        return 2
+    page_path.write_text(
+        guide_html.guide_page(rules, record, grids, images, board, image)
+    )
     return code
 
 
