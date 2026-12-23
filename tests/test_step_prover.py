@@ -646,3 +646,28 @@ def test_refute_stops_short_of_the_check_that_a_grid_is_left():
     assert prove(cands, registry, names, Place(A, {1})).status == "contradictory"
     assert step_prover.admits_grid(cands, registry, names) is False
     assert step_prover.admits_grid(cands, registry, ["ab"]) is True
+
+
+def test_a_solve_makes_variables_only_for_the_cells_its_constraints_touch(monkeypatch):
+    made = []
+    variables = step_prover._variables
+    monkeypatch.setattr(
+        step_prover,
+        "_variables",
+        lambda m, cands: made.append(set(cands)) or variables(m, cands),
+    )
+    cands, registry, claim = _pair_step()
+    assert prove(cands, registry, ["ab", "bc"], claim).status == "proved"
+    assert made and all(cells <= {A, B, C} for cells in made)
+
+
+def test_a_deletion_trial_solves_once_however_many_digits_the_claim_removes(
+    monkeypatch,
+):
+    cands = _board({A: {1, 2, 3, 4}, B: {1}, C: {2}, D: {3}})
+    registry = {"ab": house([A, B]), "ac": house([A, C]), "ad": house([A, D])}
+    names = ["ab", "ac", "ad"]
+    claim = Place(A, {4})
+    n = _solves_made(monkeypatch, lambda: irreducible(cands, registry, names, claim))
+    # prove: three negations and the grid check; then one solve per trial.
+    assert n == 4 + 3
