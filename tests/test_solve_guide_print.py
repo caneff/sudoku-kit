@@ -78,7 +78,7 @@ _DISPLAYS = (
 
 
 @pytest.fixture(scope="module")
-def printed(chromium):
+def printed(chromium, chain_unchecked):
     """(the PDF, each `details` display on screen, each one in print)."""
     page = chromium.new_page()
     page.set_content(_tint_cards(_guide_html()))

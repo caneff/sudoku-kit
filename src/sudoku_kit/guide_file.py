@@ -14,7 +14,9 @@ not a candidate after the idea's steps and the early removals before it, or
 that is the cell's solution digit (`_known_solution`), naming the key idea,
 cell and digit, and a supposition (#162) whose assumed digit its explained
 steps do not eliminate or that draws a digit not among the candidates of its
-cell in the idea's before grid. Both return the guide with its cell names read
+cell in the idea's before grid, or whose forcing chain does not follow by
+propagation (#190, `_check_chain`: a clash is a cell with no candidate or a
+cell of a constraint holding one). Both return the guide with its cell names read
 as (row, column) cells: each mark's `from`, `to` or `cell`, and a supposition
 as `{"assume": (cell, digit), "forces": [(cell, digit)], "breaks": [cell]}`,
 and `early_removals` as a list of (cell, digit) pairs in file order.
@@ -23,7 +25,7 @@ and `early_removals` as a list of (cell, digit) pairs in file order.
 import itertools
 import re
 
-from sudoku_kit import rules_file, step_search
+from sudoku_kit import rules_file, step_prover, step_search
 from sudoku_kit._guide_state import eliminations, less
 
 VERSION = 1
@@ -321,11 +323,67 @@ def _check_supposition(record, before, held, key, entry):
         )
 
 
-def _check_against_states(rules, record, entries):
+PROOF_LIMIT = 60.0
+
+
+def _given_chains(record, first):
+    """The chains the steps before step `first` give."""
+    claims = (
+        step_search.claim_from_json(s["claim"]) for s in record["steps"][: first - 1]
+    )
+    return [claim for claim in claims if isinstance(claim, step_prover.Chain)]
+
+
+def _check_chain(rules, record, held, key, entry, proof_limit):
+    """Refuse a supposition whose forced digits do not each follow by
+    propagation from the assumed digit and the forced digits before it, whose
+    chain reaches no contradiction, or whose `breaks` cell lies outside it.
+    Propagation runs over every constraint of `rules` on the idea's before grid
+    `held`. Raises TimeoutError, naming the key idea, when it is not settled."""
+    sup = entry["supposition"]
+    registry = rules_file.registry(rules)
+    given = _given_chains(record, entry["first"])
+
+    def settle(placed):
+        grid = {cell: set(digits) for cell, digits in held.items()}
+        for cell, digit in placed:
+            grid[cell] = {digit}
+        try:
+            return step_prover.settle(
+                grid, registry, list(registry), given=given, time_limit=proof_limit
+            )
+        except TimeoutError as e:
+            raise TimeoutError(f"key idea {key}'s supposition is unchecked: {e}") from e
+
+    placed = [sup["assume"]]
+    for position, (cell, digit) in enumerate(sup["forces"], 1):
+        left = settle(placed).candidates[cell]
+        if left != {digit}:
+            raise ValueError(
+                f"key idea {key}'s supposition link {position}, {digit} in "
+                f"{rules_file.cell_name(cell)}, does not follow by propagation "
+                "from the assumed digit and the forced digits before it"
+            )
+        placed.append((cell, digit))
+    clash = settle(placed).clash
+    if not clash:
+        raise ValueError(
+            f"key idea {key}'s supposition reaches no contradiction by "
+            "propagation from the assumed digit and its forced digits"
+        )
+    for cell in sup["breaks"]:
+        if cell not in clash:
+            raise ValueError(
+                f"key idea {key}'s supposition breaks at {rules_file.cell_name(cell)}, "
+                "which is outside the contradiction propagation reaches"
+            )
+
+
+def _check_against_states(rules, record, entries, proof_limit):
     """Refuse, naming the key idea, cell and digit, an early removal that is
     not a candidate after its idea's steps and the early removals before it,
     or that is the cell's solution digit; and a supposition that does not
-    hold on the idea's before grid (`_check_supposition`)."""
+    hold on the idea's before grid (`_check_supposition`, `_check_chain`)."""
     before = states(rules, record)
     solution = _known_solution(rules, before[len(record["steps"]) + 1])
     gone, key = {}, 0
@@ -337,6 +395,7 @@ def _check_against_states(rules, record, entries):
         if "supposition" in entry:
             held = less(before[entry["first"]], gone)
             _check_supposition(record, before, held, key, entry)
+            _check_chain(rules, record, held, key, entry, proof_limit)
         for cell, digit in entry.get("early_removals", []):
             name = rules_file.cell_name(cell)
             where = f"key idea {key} (entry {k}) removes {digit} from {name} early"
@@ -356,10 +415,11 @@ def _check_against_states(rules, record, entries):
             gone.setdefault(cell, set()).add(digit)
 
 
-def check(rules, record, guide):
+def check(rules, record, guide, proof_limit=PROOF_LIMIT):
     """`parse`'s guide, also refused when it does not cover every step of
     `record` exactly once, in order, or an early removal or a supposition does
-    not hold."""
+    not hold. A supposition's chain is checked by propagation, each solve
+    under `proof_limit` seconds; one that spends it raises TimeoutError."""
     guide = parse(rules, guide)
     entries, total = guide["entries"], len(record["steps"])
     covered = {}
@@ -385,5 +445,5 @@ def check(rules, record, guide):
                 f"entry {k} is out of order: steps {b['first']}-{b['last']} come "
                 f"after steps {a['first']}-{a['last']} of entry {k - 1}"
             )
-    _check_against_states(rules, record, entries)
+    _check_against_states(rules, record, entries, proof_limit)
     return guide

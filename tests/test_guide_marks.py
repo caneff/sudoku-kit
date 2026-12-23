@@ -25,6 +25,8 @@ from guide_helpers import (
 
 from sudoku_kit import guide_grids, guide_html
 
+pytestmark = pytest.mark.usefixtures("chain_unchecked")
+
 # the idea explains steps 2 and 3: step 2 takes 4 off r1c1
 SUPPOSE = {
     "assume": {"cell": "r1c1", "digit": 4},

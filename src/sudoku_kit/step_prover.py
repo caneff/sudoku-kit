@@ -71,6 +71,17 @@ class PropagationResult(NamedTuple):
     eliminations: tuple[Elimination, ...]
 
 
+class Settled(NamedTuple):
+    """`candidates` after propagation. `clash` is the contradiction: the cells
+    propagation leaves with no candidate (a constraint it found with no
+    completion empties all its cells). Empty when propagation reached none.
+    Which cells it empties can depend on the order the constraints are given
+    in, when two clash at once."""
+
+    candidates: dict[Cell, set[int]]
+    clash: tuple[Cell, ...]
+
+
 @dataclass(frozen=True)
 class Poster:
     """A constraint: the `cells` it ranges over, each once, and
@@ -393,6 +404,25 @@ class Step:
                 return PropagationResult(False, tuple(eliminations))
         return PropagationResult(True, tuple(eliminations))
 
+    def settle(self):
+        """Propagation over the named constraints and given chains from the
+        candidates as they stand, with no claim and no check that they admit a
+        grid: a contradiction is an answer here, not an error. It runs to the
+        end, setting aside a constraint that holds an emptied cell."""
+        candidates = {c: set(d) for c, d in self.candidates.items()}
+        units = [*self.named, *self.given_chains]
+        changed = True
+        while changed:
+            changed = False
+            for by, poster in units:
+                if any(not candidates[c] for c in poster.cells):
+                    continue
+                for cell, digits in self._unsupported(by, poster, candidates).items():
+                    candidates[cell] -= set(digits)
+                    changed = True
+        clash = tuple(c for c, d in candidates.items() if not d)
+        return Settled(candidates, clash)
+
     def _unsupported(self, by, poster, candidates):
         cells = poster.cells
         supported = {c: set() for c in cells}
@@ -566,3 +596,22 @@ def propagation(
     return _step(
         candidates, registry, names, claim, given, time_limit, workers
     ).propagation()
+
+
+def settle(
+    candidates: Mapping[Cell, Collection[int]],
+    registry: Mapping[str, Poster],
+    names: Iterable[str],
+    *,
+    given: Iterable[Chain] = (),
+    time_limit: float = 10.0,
+    workers: int = 1,
+) -> Settled:
+    """The candidates one-constraint propagation leaves, and the cells of its
+    contradiction. Takes `prove`'s arguments, less the claim, and raises its
+    ValueErrors; unlike `propagation` it does not refuse candidates that admit
+    no grid. Raises TimeoutError when one solve spends `time_limit` seconds.
+    Never changes `candidates`."""
+    return _step(
+        candidates, registry, names, Either(()), given, time_limit, workers
+    ).settle()
