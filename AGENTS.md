@@ -22,6 +22,15 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
   it for Chris. (Chris, 2026-10-13: "Never ever publish solution paths"; the
   ruling covers every repo, agent-skills#1627.)
 
+## Test puzzles (always on)
+
+- **Test data holds only made-up puzzles or ChinStrap's own** (ChinStrap is
+  Chris's setter name). Nobody else's real puzzle goes into a test, fixture,
+  corpus, benchmark or live test: not its link, id, grid, rules text, solution
+  or picture. A test that needs a real link form encodes a made-up puzzle in
+  that form. (Chris, 2026-12-23: "only use chinstrap puzzles or simulated
+  ones".)
+
 ## Coding standards
 
 `CODING_STANDARDS.md` holds the conventions no gate checks; read it before writing code.
