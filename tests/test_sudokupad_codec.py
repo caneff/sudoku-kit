@@ -1,6 +1,6 @@
 """The SudokuPad link reader: every link form decodes to the puzzle JSON that
-sudokupad-art's codec produced for the same link (`tests/sudokupad/*.json`, one
-golden per fixture link, copied from there once)."""
+the SudokuPad loader produced for the same link (`tests/sudokupad/*.json`, one
+golden per fixture link; the links are made-up puzzles)."""
 
 import contextlib
 import hashlib
@@ -23,7 +23,7 @@ GOLDEN = [
     "ctc-link",
     "fpuz-link",
     "fpuzzles-link",
-    "compact-position-sums",
+    "compact-link",
 ]
 # The forms that need no loader: SudokuPad's own scl body is plain JSON.
 PLAIN = {"lines": [{"color": "#000f", "thickness": 1, "d": "M0 0 L1 1"}]}
