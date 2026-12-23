@@ -73,8 +73,10 @@ class PropagationResult(NamedTuple):
 
 class Settled(NamedTuple):
     """`candidates` after propagation. `clash` is the contradiction: the cells
-    some constraint, taken alone, leaves with no candidate. Empty when
-    propagation reached none."""
+    propagation leaves with no candidate (a constraint it found with no
+    completion empties all its cells). Empty when propagation reached none.
+    Which cells it empties can depend on the order the constraints are given
+    in, when two clash at once."""
 
     candidates: dict[Cell, set[int]]
     clash: tuple[Cell, ...]
@@ -406,34 +408,20 @@ class Step:
         """Propagation over the named constraints and given chains from the
         candidates as they stand, with no claim and no check that they admit a
         grid: a contradiction is an answer here, not an error. It runs to the
-        end, setting aside a constraint that holds an emptied cell. The
-        contradiction is every cell some constraint empties from the grid just
-        before the first emptying, so it does not depend on which constraint
-        comes first in the registry."""
+        end, setting aside a constraint that holds an emptied cell."""
         candidates = {c: set(d) for c, d in self.candidates.items()}
         units = [*self.named, *self.given_chains]
-        before = None
         changed = True
         while changed:
             changed = False
             for by, poster in units:
                 if any(not candidates[c] for c in poster.cells):
                     continue
-                removed = self._unsupported(by, poster, candidates)
-                if before is None and any(
-                    candidates[c] == set(digits) for c, digits in removed.items()
-                ):
-                    before = {c: set(d) for c, d in candidates.items()}
-                for cell, digits in removed.items():
+                for cell, digits in self._unsupported(by, poster, candidates).items():
                     candidates[cell] -= set(digits)
                     changed = True
-        clash = {c for c, d in candidates.items() if not d}
-        if before is not None:
-            for by, poster in units:
-                for cell, digits in self._unsupported(by, poster, before).items():
-                    if before[cell] == set(digits):
-                        clash.add(cell)
-        return Settled(candidates, tuple(c for c in candidates if c in clash))
+        clash = tuple(c for c, d in candidates.items() if not d)
+        return Settled(candidates, clash)
 
     def _unsupported(self, by, poster, candidates):
         cells = poster.cells
