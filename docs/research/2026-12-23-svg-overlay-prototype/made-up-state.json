@@ -1,0 +1,133 @@
+{
+ "id": "proto",
+ "actions": [
+  "sl:r1c1",
+  "vl:5",
+  "ds",
+  "sl:r1c2",
+  "cd:1",
+  "cd:3",
+  "cd:4",
+  "co:q",
+  "ds",
+  "sl:r1c3",
+  "cd:2",
+  "cd:6",
+  "co:q",
+  "ds",
+  "sl:r2c4",
+  "cd:1",
+  "cd:2",
+  "cd:3",
+  "cd:4",
+  "cd:5",
+  "cd:6",
+  "cd:7",
+  "cd:8",
+  "cd:9",
+  "ds",
+  "sl:r3c3",
+  "vl:7",
+  "co:7",
+  "ds",
+  "sl:r3c4",
+  "vl:2",
+  "ds",
+  "sl:r3c5",
+  "vl:9",
+  "ds",
+  "sl:r4c6",
+  "cd:4",
+  "cd:8",
+  "co:8",
+  "ds",
+  "sl:r5c5",
+  "cd:3",
+  "cd:5",
+  "cd:6",
+  "cd:7",
+  "cd:9",
+  "ds",
+  "sl:r5c6",
+  "co:5",
+  "ds",
+  "sl:r6c2",
+  "vl:4",
+  "co:2",
+  "ds",
+  "sl:r7c7",
+  "cd:2",
+  "cd:8",
+  "co:8",
+  "ds",
+  "sl:r8c8",
+  "cd:1",
+  "cd:9",
+  "ds"
+ ],
+ "cosmetics": {
+  "lines": [
+   {
+    "wayPoints": [
+     [
+      6.5,
+      1.5
+     ],
+     [
+      3.5,
+      4.5
+     ]
+    ],
+    "color": "#d0342c",
+    "thickness": 4,
+    "headLength": 0.3
+   }
+  ],
+  "overlays": [
+   {
+    "center": [
+     7.5,
+     7.5
+    ],
+    "width": 0.9,
+    "height": 0.9,
+    "rounded": true,
+    "backgroundColor": "#00000000",
+    "borderColor": "#d0342c"
+   },
+   {
+    "center": [
+     4.18,
+     4.5
+    ],
+    "width": 0,
+    "height": 0,
+    "text": "2+7",
+    "fontSize": 12,
+    "color": "#6a7280"
+   },
+   {
+    "center": [
+     2.18,
+     3.2
+    ],
+    "width": 0,
+    "height": 0,
+    "text": "1",
+    "fontSize": 12,
+    "color": "#6a7280"
+   },
+   {
+    "center": [
+     2.18,
+     4.2
+    ],
+    "width": 0,
+    "height": 0,
+    "text": "2",
+    "fontSize": 12,
+    "color": "#6a7280"
+   }
+  ]
+ }
+}
