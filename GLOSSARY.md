@@ -24,7 +24,6 @@ _Avoid_: Premises, rules used
 **House**:
 A row, column or region whose digits are all different, held as one named
 constraint (`step_prover.house`).
-_Avoid_: Unit, group
 
 **Claim**:
 What a step concludes about the candidates: a rising chain, a cell keeping only
