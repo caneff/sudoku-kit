@@ -7,12 +7,12 @@ as inline SVG, so a guide of 30 grids holds one picture and 30 small drawings
 
 `render_grids.py` writes two things beside the base PNG, and the page reads
 both: `<grids dir>/<id>.viewbox`, the board's viewBox as `x y w h` in
-SudokuPad's units (64 per cell), and `<grids dir>/board.json`, `{"top", "left"}`,
-the corner of the puzzle's regions on SudokuPad's sheet (cells); a `cellSize`
-the file holds is not read. A request's
-cells are the rules file's; the sheet counts from its own corner, so every
-cell and overlay point moves by (`top`, `left`), a board inside a ring of
-outside cells included.
+SudokuPad's units (64 per cell), and `<grids dir>/board.json`,
+`{"top", "left"}`, the corner of the puzzle's regions on SudokuPad's sheet
+(cells); a `cellSize` the file holds is not read. A request's cells are the
+rules file's; the sheet counts from its own corner, so every cell and overlay
+point moves by (`top`, `left`), a board inside a ring of outside cells
+included.
 
 A grid is drawn, in order, as: the base image; each shaded cell's colour, laid
 through the base image as a mask so it stays off the clue lines (a plain
@@ -21,9 +21,9 @@ is accepted); placed digits and centre marks; the idea's arrows, circles and
 label text. Sizes of an overlay's lines and text are in the puzzle's own
 pixels, so they scale by the constant 64 / 50, whatever `cellSize` the puzzle
 states: SudokuPad draws the same picture for any of them (#207). The values
-were measured against SudokuPad's own PNGs (`2026-11-28-sudokupad-mark-styles.md`, the prototype
-note), and the font is a Roboto subset the page carries, so no mark depends on
-the reader's fonts.
+were measured against SudokuPad's own PNGs
+(`2026-11-28-sudokupad-mark-styles.md`, the prototype note), and the font is a
+Roboto subset the page carries, so no mark depends on the reader's fonts.
 """
 
 import html

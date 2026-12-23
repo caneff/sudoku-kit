@@ -99,8 +99,10 @@ def test_overlay_marks_are_the_same_whatever_cell_size_the_puzzle_states(tmp_pat
     }
     (tmp_path / "abc.viewbox").write_text("-16 -16 608 608\n")
     drawn = {}
-    for stated in (25, 50, 75, None):
-        data = {"top": 0, "left": 0} | ({} if stated is None else {"cellSize": stated})
+    for stated in (25, 50, 75, None, "absent"):
+        data = {"top": 0, "left": 0} | (
+            {} if stated == "absent" else {"cellSize": stated}
+        )
         (tmp_path / "board.json").write_text(json.dumps(data))
         board = guide_overlay.load_board(tmp_path, "abc")
         drawn[stated] = _grid([], [arrow], [label, circle], board=board)
