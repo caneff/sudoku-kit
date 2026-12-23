@@ -98,7 +98,10 @@ _Avoid_: Key step, main step
 **Supposition**:
 A key idea's argument "suppose this cell were X", drawn as a third grid in the
 row under the idea's before and after, beside the idea's words: the assumed digit, the
-digits it forces in order and the cells where it clashes. The assumed digit is one the idea's steps
+digits it forces in order and the cells where it clashes. Each forced digit
+follows by propagation from the assumed digit and the forced digits before it,
+and propagation from all of them leaves each clash cell with no candidate or
+in a constraint with no completion. The assumed digit is one the idea's steps
 eliminate; the guide file names it, and the library refuses one that does not
 fit the step record.
 _Avoid_: Contradiction, bifurcation, what-if
