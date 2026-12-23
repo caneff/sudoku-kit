@@ -19,7 +19,7 @@ from guide_helpers import (
     guide_file,
     key_entry,
     make_record,
-    toy_requests,
+    toy_drawings,
     two_ideas,
 )
 
@@ -38,8 +38,8 @@ def _supposed(**changes):
 
 
 def test_a_supposition_is_its_own_request_after_the_ideas_before_and_after():
-    plain = toy_requests(two_ideas())
-    requests = toy_requests(_supposed())
+    plain = toy_drawings(two_ideas())
+    requests = toy_drawings(_supposed())
 
     assert len(requests) == len(plain) + 1
     assert [r["id"] for r in requests[:3]] == [r["id"] for r in plain[:3]]
@@ -47,7 +47,7 @@ def test_a_supposition_is_its_own_request_after_the_ideas_before_and_after():
 
 
 def test_the_supposition_grid_has_the_assumed_forced_and_clash_cells_only():
-    grid = grid_cells(toy_requests(_supposed())[3])
+    grid = grid_cells(toy_drawings(_supposed())[3])
 
     assert grid == {
         "r1c1": {"vl": 4, "co": "7"},
@@ -60,7 +60,7 @@ def test_the_supposition_grid_has_the_assumed_forced_and_clash_cells_only():
 def test_each_forced_digits_order_is_overlay_text_in_its_cells_top_left_corner():
     # a corner mark hides under an entered value in SudokuPad, so the order is
     # overlay text, the field shape a label uses (#169)
-    request = toy_requests(_supposed())[3]
+    request = toy_drawings(_supposed())[3]
 
     assert request["cosmetics"]["lines"] == []
     first, second = request["cosmetics"]["overlays"]
@@ -76,8 +76,8 @@ def test_the_forced_order_is_part_of_the_supposition_grids_id():
     swapped = SUPPOSE | {"forces": SUPPOSE["forces"][::-1]}
 
     assert (
-        toy_requests(_supposed())[3]["id"]
-        != toy_requests(_supposed(**swapped))[3]["id"]
+        toy_drawings(_supposed())[3]["id"]
+        != toy_drawings(_supposed(**swapped))[3]["id"]
     )
 
 
@@ -102,7 +102,7 @@ def test_a_digit_that_is_not_a_candidate_in_the_before_grid_is_refused(
     changes, cell, digit
 ):
     with pytest.raises(ValueError, match=rf"{cell}.*{digit}|{digit}.*{cell}"):
-        toy_requests(_supposed(**changes))
+        toy_drawings(_supposed(**changes))
 
 
 def test_the_before_grid_has_the_ideas_earlier_early_removals_off():
@@ -123,11 +123,11 @@ def test_the_before_grid_has_the_ideas_earlier_early_removals_off():
     )
 
     with pytest.raises(ValueError, match="r1c2"):
-        toy_requests(guide)
+        toy_drawings(guide)
 
 
 def _marked(*marks):
-    return toy_requests(two_ideas(marks=list(marks)))
+    return toy_drawings(two_ideas(marks=list(marks)))
 
 
 def test_an_arrow_is_a_line_with_an_arrowhead_from_cell_centre_to_cell_centre():
@@ -165,7 +165,7 @@ def test_a_label_is_small_text_on_the_top_edge_of_its_cell_not_digit_blue():
 
 
 def test_a_highlight_adds_its_colour_beside_the_move_s_shading():
-    plain = toy_requests(two_ideas())[1:3]
+    plain = toy_drawings(two_ideas())[1:3]
     marked = _marked({"type": "highlight", "cell": "r1c1"})[1:3]
 
     # r1c1 is used ("q") and changed ("8") by the idea's explained steps
@@ -176,11 +176,11 @@ def test_a_highlight_adds_its_colour_beside_the_move_s_shading():
 
 
 def test_a_request_without_marks_has_empty_cosmetics():
-    assert toy_requests(two_ideas())[1]["cosmetics"] == {"lines": [], "overlays": []}
+    assert toy_drawings(two_ideas())[1]["cosmetics"] == {"lines": [], "overlays": []}
 
 
 def test_two_grids_that_differ_only_in_marks_have_different_ids():
-    plain = toy_requests(two_ideas())[1]
+    plain = toy_drawings(two_ideas())[1]
     marked = _marked({"type": "circle", "cell": "r4c4"})[1]
     other = _marked({"type": "circle", "cell": "r4c3"})[1]
 
@@ -210,7 +210,7 @@ def test_a_chain_claims_arrows_are_drawn_on_both_of_the_ideas_grids():
     record = make_record(chain, *SIX[1:])
     guide = guide_file(key_entry(1, 1), fill_entry(2, 6))
 
-    for request in toy_requests(guide, record)[1:3]:
+    for request in toy_drawings(guide, record)[1:3]:
         (arrow,) = request["cosmetics"]["lines"]
         assert arrow["wayPoints"] == [[0.5, 0.5], [0.5, 1.5]]
         assert arrow["headLength"] > 0

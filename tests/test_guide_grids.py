@@ -27,7 +27,7 @@ from guide_helpers import (
     make_record,
     make_step,
     png,
-    toy_requests,
+    toy_drawings,
     two_ideas,
     write_base,
 )
@@ -38,7 +38,7 @@ from sudoku_kit.solve_guide import main
 
 
 def test_one_request_per_grid_in_page_order():
-    requests = toy_requests(two_ideas())
+    requests = toy_drawings(two_ideas())
 
     # the starting grid, each idea's before and after
     assert len(requests) == 5
@@ -47,7 +47,7 @@ def test_one_request_per_grid_in_page_order():
 
 
 def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():
-    before = grid_cells(toy_requests(two_ideas())[1])
+    before = grid_cells(toy_drawings(two_ideas())[1])
 
     # white-a's cells, row 2 and column 3 are used; the idea changes r1c1 and r2c3
     used = {"r1c1", "r1c2", "r2c1", "r2c2", "r2c3", "r2c4"}
@@ -60,7 +60,7 @@ def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():
 
 
 def test_an_after_grid_shades_the_cells_the_move_changed():
-    after = grid_cells(toy_requests(two_ideas())[2])
+    after = grid_cells(toy_drawings(two_ideas())[2])
 
     assert {c for c, v in after.items() if v.get("co") == "8"} == {"r1c1", "r2c3"}
     assert after["r1c1"]["cd"] == [1, 2, 3]
@@ -71,7 +71,7 @@ def test_an_after_grid_shades_the_cells_the_move_changed():
 def test_a_placed_digit_is_a_value_and_a_given_is_not_drawn():
     solved = make_record(make_step(["white-a"], (0, 0), [1]))
     rules = RULES | {"givens": [{"cell": [0, 1], "digit": 2}]}
-    before, after = toy_requests(guide_file(key_entry(1, 1)), solved, rules)[1:]
+    before, after = toy_drawings(guide_file(key_entry(1, 1)), solved, rules)[1:]
 
     assert grid_cells(before)["r1c1"] == {"cd": [1, 2, 3, 4], "co": "q"}
     assert grid_cells(after)["r1c1"] == {"vl": 1, "co": "8"}
@@ -90,7 +90,7 @@ def test_an_unexplained_steps_removal_is_in_the_next_before_grid_not_the_after_g
     guide = guide_file(key_entry(1, 2, explains=[1]), key_entry(3, 3))
 
     before_first, after_first, before_second, _ = (
-        grid_cells(r) for r in toy_requests(guide, record)[1:]
+        grid_cells(r) for r in toy_drawings(guide, record)[1:]
     )
 
     assert before_first["r1c2"]["cd"] == [1, 2, 3, 4]
@@ -108,7 +108,7 @@ def test_a_claimed_cell_narrowed_by_a_routine_step_in_the_run_draws_as_the_recor
     )
     guide = guide_file(key_entry(1, 3, explains=[1, 3]))
 
-    before, after = (grid_cells(r) for r in toy_requests(guide, record)[1:])
+    before, after = (grid_cells(r) for r in toy_drawings(guide, record)[1:])
 
     assert before["r1c1"]["cd"] == [1, 2, 3, 4]
     assert after["r1c1"] == {"vl": 1, "co": "8"}
@@ -120,7 +120,7 @@ def test_a_claimed_cell_has_the_ideas_early_removals_taken_off():
         key_entry(1, 1, early_removals=[{"cell": "r1c1", "digits": [3]}])
     )
 
-    after = grid_cells(toy_requests(guide, record)[2])
+    after = grid_cells(toy_drawings(guide, record)[2])
 
     assert after["r1c1"]["cd"] == [1, 2]
 
@@ -133,14 +133,14 @@ def test_a_cell_no_explained_step_claims_keeps_the_routine_steps_out_of_the_afte
     )
     guide = guide_file(key_entry(1, 3, explains=[1, 3]))
 
-    after = grid_cells(toy_requests(guide, record)[2])
+    after = grid_cells(toy_drawings(guide, record)[2])
 
     assert after["r1c2"]["cd"] == [1, 2, 3, 4]
 
 
 def test_early_removals_carry_into_every_later_grid():
-    plain = toy_requests(two_ideas())
-    early = toy_requests(
+    plain = toy_drawings(two_ideas())
+    early = toy_drawings(
         guide_file(
             fill_entry(1, 1),
             key_entry(
@@ -183,7 +183,7 @@ def test_the_stuck_point_ends_the_grids_without_the_early_removals():
         fill_entry(6, 6),
     )
 
-    requests = toy_requests(guide, record)
+    requests = toy_drawings(guide, record)
     stuck = grid_cells(requests[-1])
 
     assert len(requests) == 6
@@ -194,11 +194,11 @@ def test_the_stuck_point_ends_the_grids_without_the_early_removals():
 
 
 def test_the_same_state_gives_the_same_id():
-    one = toy_requests(two_ideas())
-    again = toy_requests(two_ideas())
+    one = toy_drawings(two_ideas())
+    again = toy_drawings(two_ideas())
     # step 4 in the idea's run or in a fill after it: the same state before
     # the next idea
-    split = toy_requests(
+    split = toy_drawings(
         guide_file(
             fill_entry(1, 1),
             key_entry(2, 3, explains=[2, 3]),
@@ -217,7 +217,7 @@ def test_the_same_state_gives_the_same_id():
 def test_actions_come_in_a_fixed_order():
     record = make_record(make_step(["white-a"], (0, 0), [1, 2]))
 
-    before, after = toy_requests(guide_file(key_entry(1, 1)), record)[1:]
+    before, after = toy_drawings(guide_file(key_entry(1, 1)), record)[1:]
 
     assert before["actions"] == [
         *["sl:r1c1", "cd:1", "cd:2", "cd:3", "cd:4", "co:q", "ds"],
@@ -231,7 +231,7 @@ def test_actions_come_in_a_fixed_order():
 
 def test_the_guide_file_is_checked_before_a_request_is_written():
     with pytest.raises(ValueError, match="skips step 6"):
-        toy_requests(guide_file(fill_entry(1, 5)))
+        toy_drawings(guide_file(fill_entry(1, 5)))
 
 
 def _command(tmp_path, *extra):
@@ -374,8 +374,8 @@ def test_a_viewbox_or_board_file_that_does_not_read_exits_2_naming_it(
 
 def test_another_puzzles_grids_have_other_ids():
     other = RULES | {"givens": [{"cell": [3, 3], "digit": 3}]}
-    ours = toy_requests(two_ideas())
-    theirs = toy_requests(two_ideas(), rules=other)
+    ours = toy_drawings(two_ideas())
+    theirs = toy_drawings(two_ideas(), rules=other)
 
     assert ours[0]["actions"] == theirs[0]["actions"] == []
     assert not {r["id"] for r in ours} & {r["id"] for r in theirs}

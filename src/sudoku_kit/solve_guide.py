@@ -235,7 +235,7 @@ def main(argv=None):
     except TimeoutError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 5
-    requests = [grids["start"]]  # the base image: the puzzle with no marks
+    requests = guide_grids.render_requests(grids)
     args.grids.mkdir(parents=True, exist_ok=True)
     _write(grids_path, requests)
     images = {
@@ -244,14 +244,10 @@ def main(argv=None):
         if (args.grids / f"{r['id']}.png").is_file()
     }
     ids = [r["id"] for r in requests]
-    missing = list(
-        dict.fromkeys(
-            [
-                *guide_grids.missing(requests, images),
-                *guide_overlay.missing_files(args.grids, ids),
-            ]
-        )
-    )
+    missing = guide_grids.missing(requests, images)
+    missing += [
+        i for i in guide_overlay.missing_files(args.grids, ids) if i not in missing
+    ]
     if missing:
         print("missing grid images:")
         for grid_id in missing:

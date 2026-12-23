@@ -612,10 +612,6 @@ def plain_page(rules, image=None):
     return _page("Rules file render", body + f'<div class="sidebyside">{pair}</div>')
 
 
-def _picture(request, board, alt):
-    return guide_overlay.grid_svg(request, board, alt)
-
-
 def _key_section(entry, key, pictures, board, steps_also):
     """Key idea `key` as one card: its before and after pictures side by
     side, then its number badge, the break-in label when flagged, its heading
@@ -635,16 +631,16 @@ def _key_section(entry, key, pictures, board, steps_also):
         words = f"Suppose {rules_file.cell_name(cell)} were {digit}"
         text = (  # the row holding the grid and the words
             '<div class="grids suppose">'
-            f"<figure>{_picture(pictures['suppose'], board, words)}"
+            f"<figure>{guide_overlay.grid_svg(pictures['suppose'], board, words)}"
             f"<figcaption>{html.escape(words)}</figcaption></figure>{text}</div>"
         )
     steps = " ".join(map(str, range(entry["first"], entry["last"] + 1)))
     return (
         f'<section class="key" data-key="{key}" data-steps="{steps}">'
         '<div class="grids">'
-        f"<figure>{_picture(pictures['before'], board, f'key idea {key}, before')}"
+        f"<figure>{guide_overlay.grid_svg(pictures['before'], board, f'key idea {key}, before')}"
         "<figcaption>Before</figcaption></figure>"
-        f"<figure>{_picture(pictures['after'], board, f'key idea {key}, after')}"
+        f"<figure>{guide_overlay.grid_svg(pictures['after'], board, f'key idea {key}, after')}"
         f"<figcaption>After</figcaption></figure></div>{text}</section>"
     )
 
@@ -656,7 +652,7 @@ def guide_page(rules, record, grids, images, board, image=None):
     request, the puzzle with no marks (the page embeds it once as a data URI,
     and refuses to build without it, naming its id), and `board` is the
     `guide_overlay.Board` of where that image sits."""
-    missing = guide_grids.missing([grids["start"]], images)
+    missing = guide_grids.missing(guide_grids.render_requests(grids), images)
     if missing:
         raise ValueError(f"no image for the grids {', '.join(missing)}")
     guide, ideas = grids["guide"], iter(grids["ideas"])
@@ -672,7 +668,7 @@ def guide_page(rules, record, grids, images, board, image=None):
     if rules.get("rules_text"):
         body.append(f'<p class="rules">{html.escape(rules["rules_text"])}</p>')
     body.append("</div>")
-    body.append(_picture(grids["start"], board, "the starting grid"))
+    body.append(guide_overlay.grid_svg(grids["start"], board, "the starting grid"))
     body.append("</header>")
     keys = 0
     for entry in guide["entries"]:
@@ -699,6 +695,6 @@ def guide_page(rules, record, grids, images, board, image=None):
         body.append(
             f'<section class="stuck"><p>The search is stuck here: {why}. '
             "These are the candidates left.</p>"
-            f"{_picture(grids['stuck'], board, 'the stuck point')}</section>"
+            f"{guide_overlay.grid_svg(grids['stuck'], board, 'the stuck point')}</section>"
         )
     return _page("Solve guide", "".join(body), guide_overlay.font_css())

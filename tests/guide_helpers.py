@@ -268,5 +268,5 @@ def drawings(rules, record, guide):
     return guide_grids.page_order(guide_grids.grids(rules, record, guide))
 
 
-def toy_requests(guide, record=RECORD, rules=RULES):
+def toy_drawings(guide, record=RECORD, rules=RULES):
     return drawings(rules, record, guide)

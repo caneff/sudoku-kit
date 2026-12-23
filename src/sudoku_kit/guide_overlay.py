@@ -117,6 +117,8 @@ def load_board(grids, base_id):
         numbers = (top, left, size)
         if any(isinstance(n, bool) or not isinstance(n, int | float) for n in numbers):
             raise ValueError
+        if not all(math.isfinite(n) for n in numbers):
+            raise ValueError
         if size <= 0 or top != int(top) or left != int(left):
             raise ValueError
     except (ValueError, KeyError, TypeError):
@@ -217,7 +219,10 @@ def _shading(board, cells):
     colours is split into equal wedges, one each."""
     out = []
     for (row, column), state in sorted(cells.items()):
-        colours = [COLOURS[c] for c in state.get("co", []) if c in COLOURS]
+        unknown = [c for c in state.get("co", []) if c not in COLOURS]
+        if unknown:
+            raise ValueError(f"cannot draw the cell colour {unknown[0]!r}")
+        colours = [COLOURS[c] for c in state.get("co", [])]
         x, y = _point(board, row, column)
         for k, colour in enumerate(colours):
             if len(colours) == 1:
@@ -250,8 +255,10 @@ def _digits(board, cells):
         if "vl" in state:
             out.append(_text(x, y, DIGIT_SIZE, ENTERED, state["vl"], HALO))
         elif state.get("cd"):
-            marks = sorted(state["cd"])
-            size = MARK_SIZE * MARK_SCALE.get(len(marks), 1)
+            marks = sorted(state["cd"], key=int)
+            # past nine marks the row keeps shrinking to stay inside the cell
+            scale = MARK_SCALE.get(len(marks), MARK_SCALE[9] * 9 / len(marks))
+            size = MARK_SIZE * (scale if len(marks) > 5 else 1)
             out.append(_text(x, y + MARK_DROP, size, ENTERED, "".join(marks), HALO))
     return out
 

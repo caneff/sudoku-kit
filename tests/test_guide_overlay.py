@@ -12,15 +12,16 @@ build-checks.md`), not here.
 """
 
 import base64
+import json
 import re
 import struct
 import zlib
 
 import pytest
-from guide_helpers import RULES, key_entry, make_record, make_step, png, toy_board
+from guide_helpers import png, toy_board
 from playwright.sync_api import sync_playwright
 
-from sudoku_kit import guide_grids, guide_overlay
+from sudoku_kit import guide_overlay
 
 NO_MARKS = {"lines": [], "overlays": []}
 
@@ -231,18 +232,26 @@ def test_a_cells_colour_stays_off_the_clue_line_drawn_in_the_base_image():
     assert max(pixels["line"][:3]) < 40
 
 
-def test_every_grid_of_a_guide_is_drawn_over_the_one_image():
-    guide = {
-        "version": 1,
-        "entries": [key_entry(1, 1, explains=[1])],
-    }
-    record = make_record(make_step(["white-a"], (0, 0), [1, 2]))
-    grids = guide_grids.grids(RULES, record, guide)
+def test_a_colour_it_has_no_value_for_is_refused_naming_it():
+    with pytest.raises(ValueError, match="'z'"):
+        _grid(["sl:r1c1", "co:z", "ds"])
 
-    drawn = [
-        guide_overlay.grid_svg(r, toy_board(), "g")
-        for r in guide_grids.page_order(grids)
-    ]
 
-    assert len(drawn) == 3
-    assert all(svg.count(f'href="#{guide_overlay.BASE}"') == 1 for svg in drawn)
+def test_more_than_nine_centre_marks_stay_in_numeric_order_and_keep_shrinking():
+    digits = list(range(1, 13))
+    actions = ["sl:r1c1", *(f"cd:{d}" for d in digits), "ds"]
+
+    ((text, _, _, size),) = _marks(_grid(actions))
+
+    assert text == "123456789101112"
+    assert size == pytest.approx(19.2 * 0.585 * 9 / 12, abs=0.01)
+
+
+@pytest.mark.parametrize("bad", ["Infinity", "NaN"])
+def test_a_board_file_with_a_value_that_is_not_finite_is_refused(tmp_path, bad):
+    (tmp_path / "abc.viewbox").write_text("-16 -16 416 416\n")
+    for field in ("top", "cellSize"):
+        data = {"top": 0, "left": 0, "cellSize": 50} | {field: float(bad)}
+        (tmp_path / "board.json").write_text(json.dumps(data))
+        with pytest.raises(ValueError, match=r"board\.json"):
+            guide_overlay.load_board(tmp_path, "abc")

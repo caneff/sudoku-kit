@@ -281,7 +281,12 @@ def page_order(grids):
 def requests(rules, record, guide):
     """The requests for SudokuPad to draw: just the base image, `start`. The
     guide file is checked first, as `grids` does."""
-    return [grids(rules, record, guide)["start"]]
+    return render_requests(grids(rules, record, guide))
+
+
+def render_requests(grids):
+    """The requests for SudokuPad to draw, from `grids`: just `start`."""
+    return [grids["start"]]
 
 
 def missing(requests, images):
