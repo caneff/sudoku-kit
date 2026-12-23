@@ -87,7 +87,7 @@ def test_centre_marks_shrink_with_their_count_and_sit_below_the_centre(count, sc
     assert size == pytest.approx(19.2 * scale, abs=0.01)
 
 
-def test_overlay_text_and_lines_scale_with_the_puzzles_cell_size():
+def test_overlay_marks_are_the_same_whatever_cell_size_the_puzzle_states(tmp_path):
     label = {"center": [0.5, 0.5], "text": "ab", "fontSize": 12, "color": "#6a7280"}
     arrow = {"wayPoints": [[0, 0], [0, 1]], "color": "#d0342c", "thickness": 4}
     circle = {
@@ -97,16 +97,22 @@ def test_overlay_text_and_lines_scale_with_the_puzzles_cell_size():
         "rounded": True,
         "borderColor": "#d0342c",
     }
-    sizes = {}
-    for cell_size in (50, 100):
-        svg = _grid([], [arrow], [label, circle], board=toy_board(cell_size=cell_size))
-        ((_, _, _, font),) = _marks(svg)
-        line = float(re.search(r'<g stroke="[^"]*" stroke-width="([\d.]+)"', svg)[1])
-        border = float(re.search(r'<ellipse[^>]*stroke-width="([\d.]+)"', svg)[1])
-        sizes[cell_size] = (font, line, border)
+    (tmp_path / "abc.viewbox").write_text("-16 -16 608 608\n")
+    drawn = {}
+    for stated in (25, 50, 75, None, "absent"):
+        data = {"top": 0, "left": 0} | (
+            {} if stated == "absent" else {"cellSize": stated}
+        )
+        (tmp_path / "board.json").write_text(json.dumps(data))
+        board = guide_overlay.load_board(tmp_path, "abc")
+        drawn[stated] = _grid([], [arrow], [label, circle], board=board)
 
-    assert sizes[50] == pytest.approx((12 * 64 / 50, 3.49, 2.56), abs=0.02)
-    assert sizes[100] == pytest.approx(tuple(v / 2 for v in sizes[50]), abs=0.02)
+    assert len(set(drawn.values())) == 1
+    svg = drawn[50]
+    ((_, _, _, font),) = _marks(svg)
+    line = float(re.search(r'<g stroke="[^"]*" stroke-width="([\d.]+)"', svg)[1])
+    border = float(re.search(r'<ellipse[^>]*stroke-width="([\d.]+)"', svg)[1])
+    assert (font, line, border) == pytest.approx((12 * 64 / 50, 3.49, 2.56), abs=0.02)
 
 
 def test_an_arrow_is_a_line_with_two_wings_at_its_tip_and_a_circle_an_ellipse():
@@ -158,11 +164,11 @@ def test_the_page_defs_hold_the_base_image_once_and_the_font_is_a_small_subset()
 
 def test_a_board_reads_the_two_files_beside_the_png(tmp_path):
     (tmp_path / "abc.viewbox").write_text("-16 -16 416 416\n")
-    (tmp_path / "board.json").write_text('{"top": 1, "left": 2, "cellSize": null}\n')
+    (tmp_path / "board.json").write_text('{"top": 1, "left": 2}\n')
 
     board = guide_overlay.load_board(tmp_path, "abc")
 
-    assert board == guide_overlay.Board((-16.0, -16.0, 416.0, 416.0), 1, 2, 50)
+    assert board == guide_overlay.Board((-16.0, -16.0, 416.0, 416.0), 1, 2)
     assert guide_overlay.missing_files(tmp_path, ["abc", "def"]) == ["def"]
     (tmp_path / "board.json").unlink()
     assert guide_overlay.missing_files(tmp_path, ["abc", "def"]) == ["abc", "def"]
@@ -195,7 +201,7 @@ def _striped_png(size=64):
 def test_a_cells_colour_stays_off_the_clue_line_drawn_in_the_base_image():
     """Chromium draws the page: the shaded cell is blue where the base is white
     and still black on the base's black line."""
-    board = guide_overlay.Board((0.0, 0.0, 64.0, 64.0), 0, 0, 50)
+    board = guide_overlay.Board((0.0, 0.0, 64.0, 64.0), 0, 0)
     request = {"id": "x", "actions": ["sl:r1c1", "co:q", "ds"], "cosmetics": NO_MARKS}
     page = (
         "<html><body style='margin:0'>"
@@ -250,8 +256,7 @@ def test_more_than_nine_centre_marks_stay_in_numeric_order_and_keep_shrinking():
 @pytest.mark.parametrize("bad", ["Infinity", "NaN"])
 def test_a_board_file_with_a_value_that_is_not_finite_is_refused(tmp_path, bad):
     (tmp_path / "abc.viewbox").write_text("-16 -16 416 416\n")
-    for field in ("top", "cellSize"):
-        data = {"top": 0, "left": 0, "cellSize": 50} | {field: float(bad)}
-        (tmp_path / "board.json").write_text(json.dumps(data))
-        with pytest.raises(ValueError, match=r"board\.json"):
-            guide_overlay.load_board(tmp_path, "abc")
+    data = {"top": float(bad), "left": 0}
+    (tmp_path / "board.json").write_text(json.dumps(data))
+    with pytest.raises(ValueError, match=r"board\.json"):
+        guide_overlay.load_board(tmp_path, "abc")

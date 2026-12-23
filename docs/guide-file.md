@@ -160,16 +160,16 @@ a cell goes through the image as a mask, so the clue lines stay on top of it
 circles and labels are drawn in SudokuPad's own sizes and colours, in a
 Roboto subset the page carries, so no mark depends on the reader's fonts. The
 sizes of an arrow's line, a circle's border and a label are in the puzzle's own
-pixels and scale by 64 over its `cellSize`, which is 50 when the puzzle states
-none.
+pixels and scale by the constant 64 over 50, whatever `cellSize` the puzzle
+states, as SudokuPad draws them.
 `--grids` and `--guide` go together: either alone exits 2. A refused guide file
 removes the `grids.json` an earlier run left.
 
 The skill renders the request (`render_grids.py`) and gets three files beside
 each other: `<dir>/<id>.png`, `<dir>/<id>.viewbox` (the board's viewBox,
-`x y w h`, 64 units per cell) and `<dir>/board.json` (`{"top", "left",
-"cellSize"}`: the regions' corner on SudokuPad's sheet, in cells, and the
-puzzle's stated cell size, `null` for none). The page reads the last two to
+`x y w h`, 64 units per cell) and `<dir>/board.json` (`{"top", "left"}`:
+the regions' corner on SudokuPad's sheet, in cells; a `cellSize` it holds is
+not read). The page reads the last two to
 place its marks, a board drawn inside a ring of outside cells included. The page
 is written only when all three are there. A PNG that is not whole (empty, or
 cut short before its end chunk) counts as missing. While one is missing no page is

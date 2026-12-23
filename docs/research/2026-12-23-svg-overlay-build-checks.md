@@ -30,6 +30,14 @@ cells, no `cellSize`, `board.json` top 1, left 1) and `cool-s-000K0Q` (9x9).
   and five colours do not match (SudokuPad's wedges are not equal there); the
   guide never draws more than two.
 
+## Settled later
+
+- `cellSize` (#207). The brief for #204 had marks scale with the
+  puzzle's stated `cellSize`, as `64 / cellSize` units a pixel. The same state
+  on `dutch-dots-000KVY` with `cellSize` set to 25, 50 and 75 comes out of
+  sudokupad-render pixel for pixel the same, so SudokuPad does not scale by it.
+  The scale is the constant 64 / 50 and `board.json`'s `cellSize` is not read.
+
 ## What the prototype had wrong
 
 - Centre marks of 6 to 9 digits. Measured on a 9x9 board, one digit's cap
@@ -41,13 +49,5 @@ cells, no `cellSize`, `board.json` top 1, left 1) and `cool-s-000K0Q` (9x9).
 
 ## Not settled
 
-- `cellSize`. The brief for #204 has marks scale with the puzzle's stated
-  `cellSize`, as `64 / cellSize` units a pixel, and the build does. The same
-  state on `dutch-dots-000KVY` with `cellSize` set to 25, 50 and 75 comes out
-  of sudokupad-render pixel for pixel the same, and a puzzle that states none
-  (the ring board) draws as 50 does. So no render checks the scaling: it is
-  right only if SudokuPad itself scales overlay pixels by the stated size, and
-  the renderer's SudokuPad does not appear to. If it does not, the scale is a
-  constant 64 / 50 and `Board.scale` is the one line to change.
 - An arrow's line width is 0.68 of its thickness in units (4 draws at 3.5),
   measured at `cellSize` 50 only.

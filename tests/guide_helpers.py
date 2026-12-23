@@ -102,14 +102,14 @@ def png(shade=0, size=8):
 
 
 VIEWBOX = "-16 -16 608 608"  # a 9x9 board as SudokuPad reports it, 64 a cell
-BOARD_FILE = {"top": 0, "left": 0, "cellSize": 50}
+BOARD_FILE = {"top": 0, "left": 0}
 
 
 def toy_board(**changes):
-    """A `guide_overlay.Board`, a 9x9 sheet at SudokuPad's default cell size."""
+    """A `guide_overlay.Board`, a 9x9 sheet."""
     return guide_overlay.Board(
         (-16.0, -16.0, 608.0, 608.0),
-        **({"top": 0, "left": 0, "cell_size": 50} | changes),
+        **({"top": 0, "left": 0} | changes),
     )
 
 

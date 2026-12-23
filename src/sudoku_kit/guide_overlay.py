@@ -7,22 +7,23 @@ as inline SVG, so a guide of 30 grids holds one picture and 30 small drawings
 
 `render_grids.py` writes two things beside the base PNG, and the page reads
 both: `<grids dir>/<id>.viewbox`, the board's viewBox as `x y w h` in
-SudokuPad's units (64 per cell), and `<grids dir>/board.json`, `{"top", "left",
-"cellSize"}`, the corner of the puzzle's regions on SudokuPad's sheet (cells)
-and the puzzle's stated cell size (`null` when it states none). A request's
-cells are the rules file's; the sheet counts from its own corner, so every
-cell and overlay point moves by (`top`, `left`), a board inside a ring of
-outside cells included.
+SudokuPad's units (64 per cell), and `<grids dir>/board.json`,
+`{"top", "left"}`, the corner of the puzzle's regions on SudokuPad's sheet
+(cells); a `cellSize` the file holds is not read. A request's cells are the
+rules file's; the sheet counts from its own corner, so every cell and overlay
+point moves by (`top`, `left`), a board inside a ring of outside cells
+included.
 
 A grid is drawn, in order, as: the base image; each shaded cell's colour, laid
 through the base image as a mask so it stays off the clue lines (a plain
 overlay hides them, and `multiply` tints them; the thin pale seam this leaves
 is accepted); placed digits and centre marks; the idea's arrows, circles and
 label text. Sizes of an overlay's lines and text are in the puzzle's own
-pixels, so they scale by 64 / `cellSize`. The values were measured against
-SudokuPad's own PNGs (`2026-11-28-sudokupad-mark-styles.md`, the prototype
-note), and the font is a Roboto subset the page carries, so no mark depends on
-the reader's fonts.
+pixels, so they scale by the constant 64 / 50, whatever `cellSize` the puzzle
+states: SudokuPad draws the same picture for any of them (#207). The values
+were measured against SudokuPad's own PNGs
+(`2026-11-28-sudokupad-mark-styles.md`, the prototype note), and the font is a
+Roboto subset the page carries, so no mark depends on the reader's fonts.
 """
 
 import html
@@ -34,7 +35,7 @@ from importlib import resources
 from pathlib import Path
 
 CELL = 64  # SudokuPad's units per cell
-DEFAULT_CELL_SIZE = 50  # SudokuPad's own, for a puzzle that states none
+PIXEL = CELL / 50  # units of an overlay pixel, whatever cellSize a puzzle states
 ENTERED = "#1d6ae5"
 DIGIT_SIZE = 48
 MARK_SIZE = 19.2
@@ -63,17 +64,11 @@ SHADE_SLOPE = (
 @dataclass(frozen=True)
 class Board:
     """Where the base image sits: its viewBox `x y w h`, and the sheet's
-    `top` and `left` of the rules file's r1c1 in cells, and `cell_size`."""
+    `top` and `left` of the rules file's r1c1 in cells."""
 
     viewbox: tuple
     top: int
     left: int
-    cell_size: float
-
-    @property
-    def scale(self):
-        """Units of an overlay's pixel."""
-        return CELL / self.cell_size
 
 
 def _read(path, what):
@@ -111,22 +106,17 @@ def load_board(grids, base_id):
     path = grids / "board.json"
     try:
         data = json.loads(_read(path, "board file"))
-        top, left, size = data["top"], data["left"], data["cellSize"]
-        if size is None:
-            size = DEFAULT_CELL_SIZE
-        numbers = (top, left, size)
+        top, left = data["top"], data["left"]
+        numbers = (top, left)
         if any(isinstance(n, bool) or not isinstance(n, int | float) for n in numbers):
             raise ValueError
         if not all(math.isfinite(n) for n in numbers):
             raise ValueError
-        if size <= 0 or top != int(top) or left != int(left):
+        if top != int(top) or left != int(left):
             raise ValueError
     except (ValueError, KeyError, TypeError):
-        raise ValueError(
-            f'{path} is not {{"top", "left", "cellSize"}} (cells, cells, pixels or '
-            "null)"
-        ) from None
-    return Board(viewbox, int(top), int(left), size)
+        raise ValueError(f'{path} is not {{"top", "left"}} (cells, cells)') from None
+    return Board(viewbox, int(top), int(left))
 
 
 def font_css():
@@ -266,7 +256,7 @@ def _digits(board, cells):
 def _arrow(board, line):
     """A line, and its two wings at the end when it has a `headLength`."""
     points = [_point(board, r, c) for r, c in line["wayPoints"]]
-    width = line["thickness"] * board.scale * LINE_SCALE
+    width = line["thickness"] * PIXEL * LINE_SCALE
     out = [
         f'<g stroke="{line["color"]}" stroke-width="{width:.2f}" fill="none" '
         'stroke-linecap="butt">'
@@ -291,9 +281,9 @@ def _arrow(board, line):
 def _overlay(board, overlay):
     x, y = _point(board, *overlay["center"])
     if "text" in overlay:
-        size = overlay["fontSize"] * board.scale
+        size = overlay["fontSize"] * PIXEL
         return _text(x, y, size, overlay["color"], overlay["text"])
-    border = BORDER_PX * board.scale
+    border = BORDER_PX * PIXEL
     rx = overlay["width"] * CELL / 2 - border / 2  # a border is drawn inside
     ry = overlay["height"] * CELL / 2 - border / 2
     return (

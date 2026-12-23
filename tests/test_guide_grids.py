@@ -352,9 +352,7 @@ def test_a_missing_viewbox_or_board_file_exits_6_like_a_missing_png(
         ("{id}.viewbox", "-16 -16 0 608\n", "viewBox"),
         ("{id}.viewbox", "a b c d\n", "viewBox"),
         ("board.json", "not json", "board.json"),
-        ("board.json", '{"top": 0, "left": 0}', "board.json"),
-        ("board.json", '{"top": 0, "left": 0, "cellSize": 0}', "board.json"),
-        ("board.json", '{"top": 0.5, "left": 0, "cellSize": 50}', "board.json"),
+        ("board.json", '{"top": 0.5, "left": 0}', "board.json"),
     ],
 )
 def test_a_viewbox_or_board_file_that_does_not_read_exits_2_naming_it(
