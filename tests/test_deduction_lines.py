@@ -5,6 +5,8 @@ Structure only, never content: the Diagonal Dots record is built at test time
 
 import json
 import re
+import subprocess
+import sys
 
 import pytest
 from guide_helpers import TOY, make_record, make_step
@@ -188,3 +190,12 @@ def test_cells_losing_the_same_digits_but_left_with_different_ones_say_each(
         "D3 (steps 3, 4, 5): r1c1 is 1; r2c1 loses 1 (left: 3 4); "
         "r3c1 loses 1 (left: 2 3 4), from column 1."
     )
+
+
+def test_solve_deductions_does_not_load_the_page_module():
+    code = (
+        "import sys, sudoku_kit.deduction_lines; "
+        "sys.exit('sudoku_kit.guide_html' in sys.modules)"
+    )
+    done = subprocess.run([sys.executable, "-c", code], check=False, timeout=60)
+    assert done.returncode == 0
