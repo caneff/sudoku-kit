@@ -14,7 +14,6 @@ import json
 import re
 
 from guide_helpers import (
-    FIXTURES,
     PUZZLE,
     SIX,
     SUBSET_STEPS,
@@ -33,6 +32,7 @@ from guide_helpers import (
 from guide_helpers import fill_entry as _fill
 from guide_helpers import guide_file as _guide
 from guide_helpers import key_entry as _key
+from import_helpers import FIXTURES
 from link_helpers import DIAMOND
 
 from sudoku_kit import guide_grids, guide_html, step_search, sudokupad_import
