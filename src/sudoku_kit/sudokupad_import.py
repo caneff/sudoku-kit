@@ -310,8 +310,7 @@ def _bulb_ends(underlays):
     return {
         _cell_of(u["center"])
         for u in underlays
-        if u.get("rounded")
-        and all(abs(v - 0.5 - round(v - 0.5)) < 1e-6 for v in u["center"])
+        if u.get("rounded") and _at_centre(u["center"])
     }
 
 
