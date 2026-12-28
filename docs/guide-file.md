@@ -132,27 +132,23 @@ loudly rather than going missing from the page.
 ## Grids and the one request
 
 The library works out every grid of the page: the starting grid, each key
-idea's before and after (then its supposition's grid when it has one), and the
-stuck point when the record ends stuck. A grid is `{"id", "actions",
-"cosmetics"}`. `actions` are the SudokuPad action strings that draw the
-grid: `sl:<cell>` selects a cell, `vl:<digit>` places a digit, `cd:<digit>`
-adds a centre mark, `co:<colour>` shades it and `ds` deselects. A given is the
-puzzle's own and is not drawn. Cells come in row order, a cell's centre marks
-in ascending order, so equal states give equal actions. `cosmetics` is
-`{"lines": [...], "overlays": [...]}` in SudokuPad's puzzle field shapes,
-empty when the idea has no arrow, circle or label: cells are `[row, column]`
-from 0, a cell's centre at +0.5. `id` is a hash of the actions, the
-cosmetics and the rules file together, so grids that differ only in their
-marks get different ids, and one puzzle's picture never stands in for
-another's. Before grids shade used cells with solver colour `q` and after
-grids shade changed cells with `8`; a highlight mark's cell adds colour `5`
-on both. A supposition's grid enters the assumed digit with colour `7`, enters
-each forced digit and writes its order as overlay text in the cell's top-left
-corner (in `cosmetics`; SudokuPad hides a corner mark under an entered value),
-and colours the clash cells `2`.
+idea's before and after (then its supposition's grid when it has one), and
+the stuck point when the record ends stuck. A grid is `{"cells",
+"cosmetics"}`, held in memory and drawn by the library. `cells` holds, per
+cell that shows something, its placed `digit` or its centre `marks`
+(ascending), and its `colours`. A given is the puzzle's own and is not
+drawn. `cosmetics` is `{"lines": [...], "overlays": [...]}` in SudokuPad's
+puzzle field shapes, empty when the idea has no arrow, circle or label:
+cells are `[row, column]` from 0, a cell's centre at +0.5. Before grids
+shade used cells with solver colour `q` and after grids shade changed cells
+with `8`; a highlight mark's cell adds colour `5` on both. A supposition's
+grid enters the assumed digit with colour `7`, enters each forced digit and
+writes its order as overlay text in the cell's top-left corner (in
+`cosmetics`; SudokuPad hides a corner mark under an entered value), and
+colours the clash cells `2`.
 
 SudokuPad draws none of them. `solve-guide --guide <file> --grids <dir>` writes
-`<dir>/grids.json` with one request, the starting grid: the puzzle with no
+`<dir>/grids.json` with one request, the base image: the puzzle with no
 actions and no cosmetics. The page holds that image once, as a data URI, and
 draws every grid as SVG over it (`sudoku_kit.guide_overlay`): the shading of
 a cell goes through the image as a mask, so the clue lines stay on top of it

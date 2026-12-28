@@ -17,25 +17,17 @@ the spec means is checked by one open of a real guide, by hand.
 
 import base64
 import json
-import re
 
-from guide_helpers import BOARD, drawings, guide_for, png, write_base
+from guide_helpers import (
+    BOARD,
+    drawings,
+    grid_cells,
+    guide_for,
+    png,
+    write_base,
+)
 
 from sudoku_kit.solve_guide import main
-
-ACTION = re.compile(r"(sl:r\d+c\d+|vl:\d|cd:\d|pm:\d|co:[0-9a-z]|ds)")
-
-
-def _cells(actions):
-    """{cell name: [its actions]} of one request."""
-    out, cell = {}, None
-    for action in actions:
-        if action.startswith("sl:"):
-            cell = action[3:]
-            out[cell] = []
-        elif action != "ds":
-            out[cell].append(action)
-    return out
 
 
 def _guide(record):
@@ -79,57 +71,45 @@ def test_a_guide_is_built_from_sudokupad_grids_before_and_after(tmp_path, capsys
     )
     assert not (out / "guide.html").exists()
     # the six grids the page draws over it
-    requests = drawings(BOARD, record, _guide(record))
-    start, before1, after1, suppose, before2, after2 = (
-        _cells(r["actions"]) for r in requests
-    )
+    drawn = drawings(BOARD, record, _guide(record))
+    start, before1, after1, suppose, before2, _ = map(grid_cells, drawn)
 
-    # only SudokuPad actions, nothing struck, no corner marks but the order
-    for r in requests:
-        assert all(ACTION.fullmatch(a) for a in r["actions"])
     assert start == {}
-    assert not [
-        a
-        for g in (before1, after1, before2, after2)
-        for c in g.values()
-        for a in c
-        if a.startswith("pm:")
-    ]
 
     # before shades the cells the move uses q, after the cells it changed 8
-    assert before1["r4c1"] == ["vl:4", "co:q"]
-    assert after1["r3c1"][0] == "vl:2"
-    assert "co:8" in after1["r2c2"]
-    assert "co:q" not in str(after1) and "co:8" not in str(before1)
+    assert before1["r4c1"] == {"digit": 4, "colours": ["q"]}
+    assert after1["r3c1"]["digit"] == 2
+    assert "8" in after1["r2c2"]["colours"]
+    assert not any("q" in c.get("colours", []) for c in after1.values())
+    assert not any("8" in c.get("colours", []) for c in before1.values())
     # a highlight colours its cell
-    assert "co:5" in before1["r3c1"]
+    assert "5" in before1["r3c1"]["colours"]
 
     # the unexplained step after the move is out of after(1), in before(2)
     assert "r3c2" not in after1
-    assert before2["r3c2"][0] == "vl:1"
+    assert before2["r3c2"]["digit"] == 1
 
     # the early removal shows in after(1) and carries into before(2)
-    assert "cd:1" in before1["r2c2"] and "cd:1" not in after1["r2c2"]
-    assert [a for a in before2["r2c2"] if a.startswith("cd:")] == [
-        "cd:2",
-        "cd:3",
-        "cd:4",
-    ]
+    assert 1 in before1["r2c2"]["marks"] and 1 not in after1["r2c2"]["marks"]
+    assert before2["r2c2"]["marks"] == [2, 3, 4]
 
     # the supposition: assumed digit coloured 7, clash cell 2, no candidates
-    assert suppose == {"r3c1": ["vl:1", "co:7"], "r4c1": ["co:2"]}
+    assert suppose == {
+        "r3c1": {"digit": 1, "colours": ["7"]},
+        "r4c1": {"colours": ["2"]},
+    }
 
     # marks are cosmetics in SudokuPad's puzzle fields, on the idea's grids
-    cosmetics = requests[1]["cosmetics"]
-    assert cosmetics == requests[2]["cosmetics"]
+    cosmetics = drawn[1]["cosmetics"]
+    assert cosmetics == drawn[2]["cosmetics"]
     (arrow,) = cosmetics["lines"]
     assert arrow["wayPoints"] == [[0.5, 0.5], [1.5, 1.5]] and arrow["headLength"]
     circle, label = cosmetics["overlays"]
     assert circle["center"] == [0.5, 1.5] and circle["borderColor"]
     assert label["text"] == "pair" and label["center"][0] < 0.5
-    assert requests[4]["cosmetics"] == {"lines": [], "overlays": []}
+    assert drawn[4]["cosmetics"] == {"lines": [], "overlays": []}
 
-    # the same state gives the same ids
+    # the same puzzle gives the same id
     assert main([*argv, "--grids", str(grids)]) == 6
     assert json.loads((grids / "grids.json").read_text()) == sent
 

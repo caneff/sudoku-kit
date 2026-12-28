@@ -9,7 +9,7 @@ as inline SVG, so a guide of 30 grids holds one picture and 30 small drawings
 both: `<grids dir>/<id>.viewbox`, the board's viewBox as `x y w h` in
 SudokuPad's units (64 per cell), and `<grids dir>/board.json`,
 `{"top", "left"}`, the corner of the puzzle's regions on SudokuPad's sheet
-(cells); a `cellSize` the file holds is not read. A request's cells are the
+(cells); a `cellSize` the file holds is not read. A grid's cells are the
 rules file's; the sheet counts from its own corner, so every cell and overlay
 point moves by (`top`, `left`), a board inside a ring of outside cells
 included.
@@ -76,15 +76,6 @@ def _read(path, what):
         return path.read_text()
     except (OSError, UnicodeDecodeError) as e:
         raise ValueError(f"cannot read {what} {path}: {e}") from e
-
-
-def missing_files(grids, ids):
-    """The ids of `ids` whose `<id>.viewbox` is not in `grids`, or all of them
-    when `board.json` is not: the files `render_grids.py` writes with a PNG."""
-    grids = Path(grids)
-    if not (grids / "board.json").is_file():
-        return list(ids)
-    return [i for i in ids if not (grids / f"{i}.viewbox").is_file()]
 
 
 def load_board(grids, base_id):
@@ -158,27 +149,6 @@ def defs(png, board):
     )
 
 
-def _cells(actions):
-    """{cell: {"vl", "cd", "co"}} of SudokuPad actions, each applying to the
-    cell selected before it; a cell is (row, column) from 0 in the rules
-    file's count."""
-    out, here = {}, None
-    for action in actions:
-        kind, _, arg = action.partition(":")
-        if kind == "sl":
-            row, _, column = arg[1:].partition("c")
-            here = out.setdefault((int(row) - 1, int(column) - 1), {})
-        elif kind == "vl":
-            here["vl"] = arg
-        elif kind == "cd":
-            here.setdefault("cd", []).append(arg)
-        elif kind == "co":
-            here.setdefault("co", []).append(arg)
-        elif kind != "ds":
-            raise ValueError(f"cannot draw the action {action!r}")
-    return out
-
-
 def _point(board, row, column):
     """(x, y) in units of a point at ([row], [column]) in cells."""
     return (column + board.left) * CELL, (row + board.top) * CELL
@@ -209,10 +179,10 @@ def _shading(board, cells):
     colours is split into equal wedges, one each."""
     out = []
     for (row, column), state in sorted(cells.items()):
-        unknown = [c for c in state.get("co", []) if c not in COLOURS]
+        unknown = [c for c in state.get("colours", []) if c not in COLOURS]
         if unknown:
             raise ValueError(f"cannot draw the cell colour {unknown[0]!r}")
-        colours = [COLOURS[c] for c in state.get("co", [])]
+        colours = [COLOURS[c] for c in state.get("colours", [])]
         x, y = _point(board, row, column)
         for k, colour in enumerate(colours):
             if len(colours) == 1:
@@ -242,14 +212,15 @@ def _digits(board, cells):
     for (row, column), state in sorted(cells.items()):
         x, y = _point(board, row, column)
         x, y = x + CELL / 2, y + CELL / 2
-        if "vl" in state:
-            out.append(_text(x, y, DIGIT_SIZE, ENTERED, state["vl"], HALO))
-        elif state.get("cd"):
-            marks = sorted(state["cd"], key=int)
+        if "digit" in state:
+            out.append(_text(x, y, DIGIT_SIZE, ENTERED, state["digit"], HALO))
+        elif "marks" in state:
+            marks = state["marks"]
             # past nine marks the row keeps shrinking to stay inside the cell
             scale = MARK_SCALE.get(len(marks), MARK_SCALE[9] * 9 / len(marks))
             size = MARK_SIZE * (scale if len(marks) > 5 else 1)
-            out.append(_text(x, y + MARK_DROP, size, ENTERED, "".join(marks), HALO))
+            text = "".join(map(str, marks))
+            out.append(_text(x, y + MARK_DROP, size, ENTERED, text, HALO))
     return out
 
 
@@ -292,11 +263,11 @@ def _overlay(board, overlay):
     )
 
 
-def grid_svg(request, board, label):
-    """One grid of the guide: `request`'s actions and cosmetics (`guide_grids`)
+def grid_svg(grid, board, label):
+    """One grid of the guide: `grid`'s cells and cosmetics (`guide_grids`)
     drawn over the base image, as an `<svg>` labelled `label`."""
-    cells = _cells(request["actions"])
-    cosmetics = request["cosmetics"]
+    cells = grid["cells"]
+    cosmetics = grid["cosmetics"]
     x, y, w, h = board.viewbox
     parts = [
         f'<use href="#{BASE}"/>',

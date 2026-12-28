@@ -429,7 +429,7 @@ def test_outside_clue_cells_start_empty_in_the_render_and_the_starting_grid(tmp_
     main([str(SKYSCRAPER), str(out), "--max-steps", "1"])
     record = json.loads((out / "steps.json").read_text())
     guide = _guide(_key(1, len(record["steps"])))
-    assert guide_grids.requests(rules, record, guide)[0]["actions"] == []
+    assert guide_grids.grids(rules, record, guide)["start"]["cells"] == {}
 
 
 def test_the_command_line_writes_a_plain_render_beside_the_original(tmp_path):

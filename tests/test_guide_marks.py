@@ -1,8 +1,7 @@
-"""The suppositions and marks of a guide, as SudokuPad requests (spec #158,
-ticket #162). The board is `TOY`, the record `SIX` (`guide_helpers`).
+"""The suppositions and marks of a guide, as grid data (spec #158, ticket
+#162). The board is `TOY`, the record `SIX` (`guide_helpers`).
 
-Blind to: SudokuPad. Whether the cosmetics draw as meant is sudokupad-render's
-suite and a run by hand.
+Blind to: how the data is drawn, which is `test_guide_overlay.py`'s.
 """
 
 import re
@@ -37,23 +36,23 @@ def _supposed(**changes):
     return two_ideas(supposition=SUPPOSE | changes)
 
 
-def test_a_supposition_is_its_own_request_after_the_ideas_before_and_after():
+def test_a_supposition_is_its_own_grid_after_the_ideas_before_and_after():
     plain = toy_drawings(two_ideas())
-    requests = toy_drawings(_supposed())
+    drawn = toy_drawings(_supposed())
 
-    assert len(requests) == len(plain) + 1
-    assert [r["id"] for r in requests[:3]] == [r["id"] for r in plain[:3]]
-    assert [r["id"] for r in requests[4:]] == [r["id"] for r in plain[3:]]
+    assert len(drawn) == len(plain) + 1
+    assert drawn[:3] == plain[:3]
+    assert drawn[4:] == plain[3:]
 
 
 def test_the_supposition_grid_has_the_assumed_forced_and_clash_cells_only():
     grid = grid_cells(toy_drawings(_supposed())[3])
 
     assert grid == {
-        "r1c1": {"vl": 4, "co": "7"},
-        "r1c2": {"vl": 3, "co": "2"},
-        "r2c1": {"vl": 2},
-        "r2c2": {"co": "2"},
+        "r1c1": {"digit": 4, "colours": ["7"]},
+        "r1c2": {"digit": 3, "colours": ["2"]},
+        "r2c1": {"digit": 2},
+        "r2c2": {"colours": ["2"]},
     }
 
 
@@ -70,15 +69,6 @@ def test_each_forced_digits_order_is_overlay_text_in_its_cells_top_left_corner()
         assert column < overlay["center"][1] < column + 0.5
         assert overlay["width"] == overlay["height"] == 0
         assert overlay["fontSize"] and overlay["color"]
-
-
-def test_the_forced_order_is_part_of_the_supposition_grids_id():
-    swapped = SUPPOSE | {"forces": SUPPOSE["forces"][::-1]}
-
-    assert (
-        toy_drawings(_supposed())[3]["id"]
-        != toy_drawings(_supposed(**swapped))[3]["id"]
-    )
 
 
 def test_a_given_is_the_puzzles_own_and_is_not_drawn_in_a_supposition():
@@ -170,22 +160,14 @@ def test_a_highlight_adds_its_colour_beside_the_move_s_shading():
 
     # r1c1 is used ("q") and changed ("8") by the idea's explained steps
     for shaded, highlighted in zip(plain, marked, strict=True):
-        assert grid_cells(highlighted)["r1c1"]["co"] == (
-            grid_cells(shaded)["r1c1"]["co"] + "5"
-        )
+        assert grid_cells(highlighted)["r1c1"]["colours"] == [
+            *grid_cells(shaded)["r1c1"]["colours"],
+            "5",
+        ]
 
 
-def test_a_request_without_marks_has_empty_cosmetics():
+def test_a_grid_without_marks_has_empty_cosmetics():
     assert toy_drawings(two_ideas())[1]["cosmetics"] == {"lines": [], "overlays": []}
-
-
-def test_two_grids_that_differ_only_in_marks_have_different_ids():
-    plain = toy_drawings(two_ideas())[1]
-    marked = _marked({"type": "circle", "cell": "r4c4"})[1]
-    other = _marked({"type": "circle", "cell": "r4c3"})[1]
-
-    assert plain["actions"] == marked["actions"] == other["actions"]
-    assert len({plain["id"], marked["id"], other["id"]}) == 3
 
 
 def test_a_label_over_a_cell_full_of_candidates_is_no_longer_refused():
