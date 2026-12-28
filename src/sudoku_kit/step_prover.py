@@ -50,27 +50,6 @@ class IrreducibleResult(NamedTuple):
     irreducible_checked: bool = False
 
 
-class Elimination(NamedTuple):
-    """`by` removed `digits` from `cell`. `by` is a constraint's name,
-    "given chain <k>" for the k-th given chain counting from 1, or "negated
-    claim". The negated claim is the first unit of every run. For a `Place` it
-    fixes the cell to the run's digit, so its entry's `digits` are the cell's
-    other candidates, and a run whose digit is the only one has no such
-    entry."""
-
-    by: str
-    cell: Cell
-    digits: tuple[int, ...]
-
-
-class PropagationResult(NamedTuple):
-    """`proves` is whether propagation alone emptied a cell, in every run
-    for a `Place`. `eliminations` is every elimination in the order made."""
-
-    proves: bool
-    eliminations: tuple[Elimination, ...]
-
-
 class Settled(NamedTuple):
     """`candidates` after propagation. `clash` is the contradiction: the cells
     propagation leaves with no candidate (a constraint it found with no
@@ -383,27 +362,6 @@ class Step:
             result.status, tuple(n for n, _ in kept.named), None, checked
         )
 
-    def propagation(self):
-        status, _ = self._solve(ANY_GRID)
-        if status == UNKNOWN:
-            raise TimeoutError(
-                f"CP-SAT hit the {self.time_limit}s limit checking that the named "
-                "constraints admit a grid; no verdict"
-            )
-        if status == cp_model.INFEASIBLE:
-            raise ValueError(
-                f"the named constraints {[name for name, _ in self.named]} admit "
-                "no grid with these candidates and given chains: they are "
-                "contradictory"
-            )
-        eliminations = []
-        for negation in self.claim.negations(self.candidates):
-            units = [("negated claim", negation), *self.named, *self.given_chains]
-            candidates = {c: set(d) for c, d in self.candidates.items()}
-            if not self._propagate(candidates, units, eliminations):
-                return PropagationResult(False, tuple(eliminations))
-        return PropagationResult(True, tuple(eliminations))
-
     def settle(self):
         """Propagation over the named constraints and given chains from the
         candidates as they stand, with no claim and no check that they admit a
@@ -430,7 +388,7 @@ class Step:
             for digit in sorted(candidates[cell] - supported[cell]):
                 m = cp_model.CpModel()
                 x = _variables(m, {c: candidates[c] for c in cells})
-                poster.post(m, x)
+                _post(m, x, by, poster, self.candidates.keys())
                 m.Add(x[cell] == digit)
                 status, s = self._run(m)
                 if status in SOLVED:
@@ -446,20 +404,6 @@ class Step:
             for c in cells
             if candidates[c] - supported[c]
         }
-
-    def _propagate(self, candidates, units, eliminations):
-        changed = True
-        while changed:
-            changed = False
-            for by, poster in units:
-                removed = self._unsupported(by, poster, candidates)
-                for cell, digits in removed.items():
-                    candidates[cell] -= set(digits)
-                    eliminations.append(Elimination(by, cell, digits))
-                    changed = True
-                if any(not candidates[c] for c in poster.cells):
-                    return True
-        return False
 
 
 def prove(
@@ -566,38 +510,6 @@ def admits_grid(
     ).admits_grid()
 
 
-def propagation(
-    candidates: Mapping[Cell, Collection[int]],
-    registry: Mapping[str, Poster],
-    names: Iterable[str],
-    claim: Claim,
-    *,
-    given: Iterable[Chain] = (),
-    time_limit: float = 10.0,
-    workers: int = 1,
-) -> PropagationResult:
-    """Whether one-constraint propagation alone proves the claim, by emptying a
-    cell under its negation.
-    Takes `prove`'s arguments and raises its ValueErrors.
-
-    Each named constraint, given chain and the negated claim is taken alone:
-    a digit leaves a cell when that one constraint has no completion using
-    it, tested by a CP-SAT solve, and the loop repeats until nothing changes.
-    The answer is yes when some cell runs out of candidates. A `Place` runs
-    the loop once per digit it removes, with the cell fixed to that digit,
-    and the answer is yes only when every run empties a cell; the first run
-    that does not ends the search. Never changes `candidates`.
-
-    Raises ValueError, too, when the named constraints, given chains and
-    candidates admit no grid -- the input `prove` calls "contradictory", on
-    which propagation would empty a cell for any claim -- and TimeoutError
-    when one solve spends `time_limit` seconds: a timeout is never a verdict.
-    """
-    return _step(
-        candidates, registry, names, claim, given, time_limit, workers
-    ).propagation()
-
-
 def settle(
     candidates: Mapping[Cell, Collection[int]],
     registry: Mapping[str, Poster],
@@ -609,9 +521,13 @@ def settle(
 ) -> Settled:
     """The candidates one-constraint propagation leaves, and the cells of its
     contradiction. Takes `prove`'s arguments, less the claim, and raises its
-    ValueErrors; unlike `propagation` it does not refuse candidates that admit
-    no grid. Raises TimeoutError when one solve spends `time_limit` seconds.
-    Never changes `candidates`."""
+    ValueErrors, but does not refuse candidates that admit no grid.
+
+    Each named constraint and given chain is taken alone: a digit leaves a cell
+    when that one constraint has no completion using it, tested by a CP-SAT
+    solve, and the loop repeats until nothing changes. Raises TimeoutError when
+    one solve spends `time_limit` seconds: a timeout is never a verdict. Never
+    changes `candidates`."""
     return _step(
         candidates, registry, names, Either(()), given, time_limit, workers
     ).settle()

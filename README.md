@@ -32,9 +32,9 @@ and grid-hunts. Neither imports the step prover.
 - `sudoku_kit.step_prover`: `prove`, which reports whether a step's claim
   (`Chain`, `Place` or `Either`) is `proved` from its named constraints,
   `refuted` with a witness, `contradictory` or `timeout`. `irreducible`
-  shrinks a proved step to an irreducible set of constraints, and
-  `propagation` checks whether propagation alone proves it. `house` and
-  `table` build the constraints; a caller registers its own with `Poster`.
+  shrinks a proved step to an irreducible set of constraints, and `settle`
+  gives the candidates that propagation alone leaves. `house` and `table`
+  build the constraints; a caller registers its own with `Poster`.
 - `sudoku_kit.rules_file`: the rules file, the one puzzle format the solve
   guide reads: grid size, regions, givens, an optional solution and clues.
   `load`, `validate`, `registry` (every house and clue as a named constraint
