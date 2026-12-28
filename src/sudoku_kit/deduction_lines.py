@@ -5,11 +5,11 @@ read before it writes the guide file (spec #127):
 
 The directory is a `solve-guide` output directory: it reads `rules.json` and
 `steps.json`. Each line is `D<k> (steps <numbers>): <changes>, from <constraints>.`
-with the deductions of `guide_html.deductions` in guide order, so every step
+with the deductions of `guide_words.deductions` in guide order, so every step
 of the record appears on exactly one line. The changes are the guide's step
-lines' words (`guide_html.describe_steps`: the digits a cell loses, or the
+lines' words (`guide_words.describe_steps`: the digits a cell loses, or the
 digit it is), each loss followed by what its cells have left
-(`r2c4 loses 6 (left: 1 2 3 4 5)`), and the constraints are `guide_html.named_words`, never a clue
+(`r2c4 loses 6 (left: 1 2 3 4 5)`), and the constraints are `guide_words.named_words`, never a clue
 id.
 
 Exit codes: 0 printed, 2 `rules.json` or `steps.json` missing, unreadable or
@@ -22,17 +22,18 @@ import argparse
 import sys
 from pathlib import Path
 
-from sudoku_kit import guide_html, rules_file, step_search
+from sudoku_kit import guide_words, rules_file, step_search
+from sudoku_kit.guide_file import states
 
 
 def lines(rules, record):
     """One line per deduction of `record`, in guide order."""
     out = []
-    before = guide_html.states(rules, record)
-    for k, group in enumerate(guide_html.deductions(rules, record), 1):
+    before = states(rules, record)
+    for k, group in enumerate(guide_words.deductions(rules, record), 1):
         steps = ", ".join(map(str, group["steps"]))
-        changes = guide_html.describe_steps(record, before, group["steps"], left=True)
-        named = guide_html.named_words(rules, group["named"])
+        changes = guide_words.describe_steps(record, before, group["steps"], left=True)
+        named = guide_words.named_words(rules, group["named"])
         label = "steps" if len(group["steps"]) > 1 else "step"
         out.append(f"D{k} ({label} {steps}): {changes}, from {named}.")
     return out

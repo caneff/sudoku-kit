@@ -2,11 +2,14 @@
 and the builders of a step and a step record on it written by hand; `RULES`
 and `RECORD`, `TOY` with its solution and the record `SIX`; `BOARD`, an
 invented 4x4 board the command line searches, with `guide_for`, a guide file
-for its record; made-up PNGs and the page built from them."""
+for its record; made-up PNGs, the page built from them, and `Page`, that page
+read back as parsed markup."""
 
 import json
 import struct
 import zlib
+from html.parser import HTMLParser
+from pathlib import Path
 
 from sudoku_kit import guide_grids, guide_html, guide_overlay, step_search
 
@@ -261,3 +264,75 @@ def drawings(rules, record, guide):
 
 def toy_drawings(guide, record=RECORD, rules=RULES):
     return drawings(rules, record, guide)
+
+
+FIXTURES = Path(__file__).parent / "solve_guide"
+
+
+PUZZLE = FIXTURES / "diagonal-dots-000HUJ.json"
+
+
+class Page(HTMLParser):
+    """The guide's elements, in order: (tag, attributes, text, svg index)."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.elements = []
+        self._svg = -1
+        self._open = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "svg":
+            self._svg += 1
+        element = [tag, dict(attrs), "", self._svg]
+        self.elements.append(element)
+        self._open.append(element)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        self._open.pop()
+
+    def handle_endtag(self, tag):
+        while self._open:
+            if self._open.pop()[0] == tag:
+                return
+
+    def handle_data(self, data):
+        if self._open:
+            self._open[-1][2] += data
+
+    def find(self, tag=None, cls=None):
+        return [
+            e
+            for e in self.elements
+            if tag in (None, e[0])
+            and (cls is None or cls in e[1].get("class", "").split())
+        ]
+
+
+def _toy(steps, *entries, rules=TOY, image=None):
+    return Page(build_page(rules, make_record(*steps), guide_file(*entries), image))
+
+
+def _lines(page):
+    """[(data-steps, text)] of each step line, in page order."""
+    return [(e[1]["data-steps"], e[2]) for e in page.find("li", "step")]
+
+
+def _covered(page):
+    """The step numbers the step lines cover, sorted."""
+    return sorted(int(n) for steps, _ in _lines(page) for n in steps.split())
+
+
+def _guide_file(tmp_path, guide):
+    path = tmp_path / "guide.json"
+    path.write_text(json.dumps(guide))
+    return path
+
+
+SUBSET_STEPS = [
+    make_step(["white-a"], (0, 0), [1, 2, 3]),
+    make_step(["white-b"], (2, 2), [1, 2, 3]),
+    make_step(["white-a"], (0, 1), [1, 2, 3]),
+]
