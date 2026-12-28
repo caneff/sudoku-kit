@@ -85,12 +85,20 @@ GOOD = make_step(["white-a"], (0, 0), [1, 2, 3])
     ("rules", "record", "cause"),
     [
         (TOY, {"step": []}, r"steps\.json has no steps list"),
+        (TOY, {"steps": []}, r"steps\.json has no timeouts list"),
         (TOY, make_record({"claim": GOOD["claim"]}), r"steps\.json step 1.*named"),
         (TOY, make_record({"named": ["row 1"]}), r"steps\.json step 1.*claim"),
         (TOY, make_record(GOOD, make_step(["dot-z"], (0, 1), [1])), r"step 2.*dot-z"),
         ([TOY], make_record(GOOD), r"rules\.json"),
     ],
-    ids=["no-steps-list", "no-named", "no-claim", "unknown-constraint", "rules-list"],
+    ids=[
+        "no-steps-list",
+        "no-timeouts-list",
+        "no-named",
+        "no-claim",
+        "unknown-constraint",
+        "rules-list",
+    ],
 )
 def test_a_malformed_record_or_rules_file_is_refused_naming_it(
     tmp_path, capsys, rules, record, cause
