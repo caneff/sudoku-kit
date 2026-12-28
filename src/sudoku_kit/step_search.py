@@ -40,7 +40,8 @@ The step record is a JSON object:
   those digits), `{"chain": [cells]}` (a rising chain, assumed by every later
   step as a given chain) or `{"either": [[[cell, digit], ...], ...]}`.
 - `timeouts`: each `{"step", "claim", "named"}`, `step` the index of the step
-  being searched for when the proof timed out, each proof once per step.
+  being searched for when the proof timed out, each proof once per step. A deletion trial that
+  timed out while cutting a proved claim's constraints down counts as one.
 - `stuck`: null, or `{"grid", "candidates", "outside", "timeouts"}`: n rows of
   digits, 0 where the cell is unsolved; n rows of each cell's candidate list;
   each outside cell as `{"cell", "candidates"}`; and how many proofs timed out
@@ -88,14 +89,27 @@ def claim_from_json(data):
         raise ValueError(f"claim {data!r} is not a JSON object")
     try:
         if "cell" in data:
-            return Place(tuple(data["cell"]), tuple(data["digits"]))
+            return Place(_cell(data["cell"]), tuple(map(_int, data["digits"])))
         if "chain" in data:
-            return Chain(tuple(tuple(c) for c in data["chain"]))
+            return Chain(tuple(map(_cell, data["chain"])))
         if "either" in data:
-            return Either(tuple({tuple(c): d for c, d in p} for p in data["either"]))
+            return Either(
+                tuple({_cell(c): _int(d) for c, d in p} for p in data["either"])
+            )
     except (KeyError, TypeError, ValueError) as e:
         raise ValueError(f"claim {data!r} is malformed: {e}") from e
     raise ValueError(f"claim {data!r} has none of cell, chain or either")
+
+
+def _int(value):
+    if not isinstance(value, int):
+        raise ValueError(f"{value!r} is not an integer")
+    return value
+
+
+def _cell(value):
+    row, column = value
+    return _int(row), _int(column)
 
 
 def new_record():
@@ -108,9 +122,56 @@ def load_record(path):
     if not path.exists():
         return new_record()
     record = rules_file.read_json(path)
-    if not isinstance(record, dict) or not isinstance(record.get("steps"), list):
-        raise ValueError(f"{path} is not a step record: no steps list")
+    _check_record(record, path)
     return record
+
+
+def _check_record(record, path):
+    """Raise ValueError naming `path` unless `record` holds everything a run
+    or a reader of it takes from a step record."""
+    if not isinstance(record, dict):
+        raise ValueError(f"{path} is not a step record: not a JSON object")
+    for field in ("steps", "timeouts"):
+        if not isinstance(record.get(field), list):
+            raise ValueError(f"{path} has no {field} list")
+    if "stuck" not in record or not _is_stuck(record["stuck"]):
+        raise ValueError(f"{path} has no stuck that is null or a stuck point")
+    for kind in ("step", "timeout"):
+        for k, entry in enumerate(record[kind + "s"], 1):
+            where = f"{path} {kind} {k}"
+            if not isinstance(entry, dict):
+                raise ValueError(f"{where} is not a JSON object")
+            try:
+                claim_from_json(entry.get("claim"))
+            except ValueError as e:
+                raise ValueError(f"{where}: {e}") from e
+            named = entry.get("named")
+            if (
+                not isinstance(named, list)
+                or not named
+                or not all(isinstance(name, str) for name in named)
+            ):
+                raise ValueError(f"{where} has no named list of constraints")
+            if kind == "step" and not isinstance(entry.get("hard"), bool):
+                raise ValueError(f"{where} has no hard flag, true or false")
+
+
+def _is_stuck(stuck):
+    """True when `stuck` is None, or holds what a reader takes from a stuck
+    point: the `timeouts` count and every cell's candidates."""
+    if stuck is None:
+        return True
+    try:
+        _int(stuck["timeouts"])
+        for row in stuck["candidates"]:
+            for digits in row:
+                list(map(_int, digits))
+        for outside in stuck["outside"]:
+            _cell(outside["cell"])
+            list(map(_int, outside["candidates"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
 
 
 def save_record(record, path):
@@ -229,15 +290,14 @@ class Search:
         held = tuple((c, self.state.candidates[c]) for c in sorted(cells))
         return kind.__name__, claim, tuple(named), tuple(self.state.given), held
 
-    def _verdict(self, kind, claim, named, **extra):
-        """`prove` or `irreducible` (`kind`) on the current candidates, run
-        once per key; a timeout is recorded each time it is met. `extra` goes
-        to `kind` and is not part of the key."""
-        key = self._key(kind, claim, named)
+    def _irreducible(self, claim, named):
+        """The irreducible set of a claim `_prove` proved, run once per key; a
+        deletion trial that timed out is recorded each time it is met."""
+        key = self._key(irreducible, claim, named)
         if key not in self.verdicts:
-            self.verdicts[key] = self._run(kind, claim, named, **extra)
+            self.verdicts[key] = self._run(irreducible, claim, named, proved=True)
         result = self.verdicts[key]
-        if result.status == "timeout":
+        if not result.irreducible_checked:
             self._timed_out(claim, named)
         return result
 
@@ -274,14 +334,7 @@ class Search:
     def _admits(self, named):
         """Whether the candidates and `named` admit a grid, None on a timeout;
         solved once per candidates of the cells they touch."""
-        cells = {c for n in named for c in self.registry[n].cells}
-        cells.update(c for chain in self.state.given for c in chain.cells)
-        key = (
-            "admits",
-            tuple(named),
-            tuple(self.state.given),
-            tuple((c, self.state.candidates[c]) for c in sorted(cells)),
-        )
+        key = self._key(admits_grid, Either(()), named)
         if key not in self.verdicts:
             self.verdicts[key] = admits_grid(
                 self.state.candidates,
@@ -293,11 +346,9 @@ class Search:
         return self.verdicts[key]
 
     def _prove(self, claim, named):
-        """Whether `prove` says "proved". A `Place` is proved when each digit
-        it removes is gone on its own and a grid is left, so a placement and
-        the eliminations it is made of share their solves."""
-        if not isinstance(claim, Place):
-            return self._verdict(prove, claim, named).status == "proved"
+        """Whether `prove` says "proved" of the `Place` `claim`: each digit it
+        removes is gone on its own and a grid is left, so a placement and the
+        eliminations it is made of share their solves."""
         removed = sorted(self.state.candidates[claim.cell] - set(claim.digits))
         timed_out = False
         for digit in removed:
@@ -356,9 +407,6 @@ class Search:
         if not found:
             return None
         *_, claim, name = min(found, key=lambda f: f[:3])
-        # The claim combines one-digit eliminations; prove it whole.
-        if not self._prove(claim, [name]):
-            return None
         return claim, (name,)
 
     def _rings(self, cell):
@@ -399,9 +447,7 @@ class Search:
                 for claim in self._claims(cell):
                     if not self._prove(claim, named):
                         continue
-                    result = self._verdict(irreducible, claim, named, proved=True)
-                    if result.status != "proved":
-                        continue
+                    result = self._irreducible(claim, named)
                     if len(result.irreducible_set) == 2:
                         return claim, result.irreducible_set
                     found.append(

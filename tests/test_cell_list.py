@@ -56,7 +56,7 @@ def test_cells_of_one_deduction_with_the_same_change_share_a_block(tmp_path, cap
 
 
 def test_a_chain_step_reads_as_its_chain(tmp_path, capsys):
-    chain = {"claim": {"chain": [[0, 0], [0, 1]]}, "named": ["white-a"]}
+    chain = make_step(["white-a"], (0, 0), []) | {"claim": {"chain": [[0, 0], [0, 1]]}}
 
     assert _deduction_lines(tmp_path, capsys, chain) == [
         "D1 (step 1): chain r1c1 < r1c2, from white dot r1c1-r1c2."

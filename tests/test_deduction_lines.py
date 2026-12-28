@@ -5,6 +5,8 @@ Structure only, never content: the Diagonal Dots record is built at test time
 
 import json
 import re
+import subprocess
+import sys
 
 import pytest
 from guide_helpers import TOY, make_record, make_step
@@ -85,12 +87,20 @@ GOOD = make_step(["white-a"], (0, 0), [1, 2, 3])
     ("rules", "record", "cause"),
     [
         (TOY, {"step": []}, r"steps\.json has no steps list"),
+        (TOY, {"steps": []}, r"steps\.json has no timeouts list"),
         (TOY, make_record({"claim": GOOD["claim"]}), r"steps\.json step 1.*named"),
         (TOY, make_record({"named": ["row 1"]}), r"steps\.json step 1.*claim"),
         (TOY, make_record(GOOD, make_step(["dot-z"], (0, 1), [1])), r"step 2.*dot-z"),
         ([TOY], make_record(GOOD), r"rules\.json"),
     ],
-    ids=["no-steps-list", "no-named", "no-claim", "unknown-constraint", "rules-list"],
+    ids=[
+        "no-steps-list",
+        "no-timeouts-list",
+        "no-named",
+        "no-claim",
+        "unknown-constraint",
+        "rules-list",
+    ],
 )
 def test_a_malformed_record_or_rules_file_is_refused_naming_it(
     tmp_path, capsys, rules, record, cause
@@ -101,6 +111,24 @@ def test_a_malformed_record_or_rules_file_is_refused_naming_it(
 
     assert (code, lines) == (2, [])
     assert re.search(cause, err)
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        {"cell": [9, 9], "digits": [1]},
+        {"chain": [[0, 0], [0, 4]]},
+        {"either": [[[[4, 0], 1]]]},
+    ],
+)
+def test_a_claim_on_a_cell_off_the_board_is_refused_naming_it(tmp_path, capsys, claim):
+    step = make_step(["row 1"], (0, 0), [1]) | {"claim": claim}
+    _write(tmp_path, TOY, make_record(step))
+
+    code, lines, err = _run(tmp_path, capsys)
+
+    assert (code, lines) == (2, [])
+    assert re.search(r"steps\.json step 1 .*off the board", err)
 
 
 def test_a_directory_with_no_step_record_is_refused_naming_the_file(tmp_path, capsys):
@@ -180,3 +208,12 @@ def test_cells_losing_the_same_digits_but_left_with_different_ones_say_each(
         "D3 (steps 3, 4, 5): r1c1 is 1; r2c1 loses 1 (left: 3 4); "
         "r3c1 loses 1 (left: 2 3 4), from column 1."
     )
+
+
+def test_solve_deductions_does_not_load_the_page_module():
+    code = (
+        "import sys, sudoku_kit.deduction_lines; "
+        "sys.exit('sudoku_kit.guide_html' in sys.modules)"
+    )
+    done = subprocess.run([sys.executable, "-c", code], check=False, timeout=60)
+    assert done.returncode == 0

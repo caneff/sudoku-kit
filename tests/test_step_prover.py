@@ -1,4 +1,4 @@
-"""`prove`, `irreducible` and `propagation` on a made-up 4x4 board, checkable
+"""`prove`, `irreducible` and `settle` on a made-up 4x4 board, checkable
 by hand.
 
 Every case reaches them through a real CP-SAT solve. The board is 4x4 with
@@ -12,15 +12,12 @@ from sudoku_kit import cpsat, step_prover
 from sudoku_kit.step_prover import (
     Chain,
     Either,
-    Elimination,
     IrreducibleResult,
     Place,
     Poster,
     ProofResult,
-    PropagationResult,
     house,
     irreducible,
-    propagation,
     prove,
     table,
 )
@@ -432,159 +429,18 @@ def test_irreducible_on_contradictory_constraints_posts_no_negation():
     assert result == IrreducibleResult("contradictory", ("ab", "bc", "ac"), None, True)
 
 
-def test_propagation_settles_a_step_one_constraint_at_a_time():
-    cands, registry, claim = _pair_step()
-    result = propagation(cands, registry, ["ab", "bc"], claim)
-    assert result == PropagationResult(
-        True,
-        (
-            Elimination("negated claim", C, (3,)),
-            Elimination("ab", B, (1,)),
-            Elimination("bc", B, (2,)),
-            Elimination("bc", C, (2,)),
-        ),
-    )
-
-
-def _three_pairs_step():
-    """A, B, C open to 1..3, D to 3 and 4. Assuming D = 3, houses ad, bd and
-    cd take 3 from A, B and C, and three cells open to 1 and 2 cannot all
-    differ -- but each pairwise house alone is satisfied by {1, 2}. The claim
-    "D keeps only 4" is proved, and only the three pairwise houses reasoned
-    together refute D = 3."""
-    cands = _board({A: {1, 2, 3}, B: {1, 2, 3}, C: {1, 2, 3}, D: {3, 4}})
-    pairs = ["ab", "bc", "ac", "ad", "bd", "cd"]
-    registry = {
-        name: house([{"a": A, "b": B, "c": C, "d": D}[ch] for ch in name])
-        for name in pairs
-    }
-    return cands, registry, pairs, Place(D, {4})
-
-
-def test_propagation_does_not_settle_a_step_that_needs_constraints_together():
-    cands, registry, names, claim = _three_pairs_step()
-    assert prove(cands, registry, names, claim).status == "proved"
-    result = propagation(cands, registry, names, claim)
-    assert result == PropagationResult(
-        False,
-        (
-            Elimination("negated claim", D, (4,)),
-            Elimination("ad", A, (3,)),
-            Elimination("bd", B, (3,)),
-            Elimination("cd", C, (3,)),
-        ),
-    )
-
-
-def test_propagation_takes_the_negated_chain_as_one_constraint():
-    cands = _board({A: {1, 2}, B: {2, 3}})
-    result = propagation(cands, {"ab": house([A, B])}, ["ab"], Chain([A, B]))
-    assert result == PropagationResult(
-        True,
-        (
-            Elimination("negated claim", A, (1,)),
-            Elimination("negated claim", B, (3,)),
-            Elimination("ab", A, (2,)),
-            Elimination("ab", B, (2,)),
-        ),
-    )
-
-
-def test_propagation_takes_each_given_chain_as_one_constraint():
-    cands = _board({A: {1, 2, 3}, B: {1, 2, 3}})
-    result = propagation(cands, {}, [], Place(A, {1, 2}), given=[Chain([A, B])])
-    assert result == PropagationResult(
-        True,
-        (
-            Elimination("negated claim", A, (1, 2)),
-            Elimination("given chain 1", A, (3,)),
-            Elimination("given chain 1", B, (1, 2, 3)),
-        ),
-    )
-
-
-def test_propagation_of_a_place_needs_every_run_to_empty_a_cell():
-    cands = _board({A: {1}, C: {1, 2, 3}})
-    result = propagation(cands, {"ac": house([A, C])}, ["ac"], Place(C, {3}))
-    assert result == PropagationResult(
-        False,
-        (
-            Elimination("negated claim", C, (2, 3)),
-            Elimination("ac", A, (1,)),
-            Elimination("ac", C, (1,)),
-            Elimination("negated claim", C, (1, 3)),
-        ),
-    )
-
-
-def test_propagation_leaves_the_candidates_alone():
-    cands, registry, claim = _pair_step()
-    before = {cell: set(digits) for cell, digits in cands.items()}
-    propagation(cands, registry, ["ab", "bc"], claim)
-    assert cands == before
-
-
-def test_a_contradiction_check_that_times_out_raises_timeout_error(monkeypatch):
-    cands, registry, claim = _pair_step()
-    _starve(monkeypatch, lambda k: k == 1)
-    with pytest.raises(TimeoutError, match="no verdict"):
-        propagation(cands, registry, ["ab", "bc"], claim)
-
-
 @pytest.mark.parametrize(
     ("solves_allowed", "named"),
-    # Solve 1 checks that some grid is left; 2 and 3 test C's two candidates
-    # against the negated claim, the first unit; solve 4 is house ab's.
-    [(1, "negated claim"), (3, "ab")],
+    # Solves 1 and 2 are house ab's, A's digit then B's first; solve 3 is bc's.
+    [(0, "ab"), (2, "bc")],
 )
 def test_a_support_solve_that_times_out_raises_naming_its_constraint(
     monkeypatch, solves_allowed, named
 ):
-    cands, registry, claim = _pair_step()
+    cands, registry, _ = _pair_step()
     _starve(monkeypatch, lambda k: k > solves_allowed)
     with pytest.raises(TimeoutError, match=f"'{named}'"):
-        propagation(cands, registry, ["ab", "bc"], claim)
-
-
-def test_propagation_on_contradictory_constraints_raises_instead_of_answering():
-    registry = {"none": table([A, B], [])}
-    with pytest.raises(ValueError, match=r"'none'.*contradictory"):
-        propagation(_board(), registry, ["none"], Place(A, {1}))
-
-
-def test_a_place_run_logs_no_negated_claim_when_its_digit_is_the_only_candidate():
-    cands = _board({C: {2}})
-    result = propagation(cands, {}, [], Place(C, {3}))
-    assert result == PropagationResult(False, ())
-
-
-@pytest.mark.parametrize(
-    ("claim", "cands", "negated"),
-    [
-        (
-            Chain([A, B]),
-            {A: {1, 2}, B: {2, 3}},
-            [
-                Elimination("negated claim", A, (1,)),
-                Elimination("negated claim", B, (3,)),
-            ],
-        ),
-        (
-            Either([{A: 1, B: 2}]),
-            {A: {1}, B: {2, 3}},
-            [Elimination("negated claim", B, (2,))],
-        ),
-    ],
-    ids=["chain", "either"],
-)
-def test_the_negated_claim_is_the_first_unit_of_a_run(claim, cands, negated):
-    # Table d1 takes digits from D whenever it runs, so its entry shows where
-    # the negated claim's entries fall against a named constraint's.
-    registry = {"d1": table([D], [(1,)])}
-    result = propagation(_board(cands), registry, ["d1"], claim)
-    assert result == PropagationResult(
-        False, (*negated, Elimination("d1", D, (2, 3, 4)))
-    )
+        step_prover.settle(cands, registry, ["ab", "bc"])
 
 
 def test_a_repeated_cell_in_a_poster_is_tested_once(monkeypatch):
@@ -595,7 +451,7 @@ def test_a_repeated_cell_in_a_poster_is_tested_once(monkeypatch):
         registry = {"a1": Poster(cells, post)}
         cands = _board({A: {1, 2}, B: {1, 2}})
         return _solves_made(
-            monkeypatch, lambda: propagation(cands, registry, ["a1"], Place(B, {1}))
+            monkeypatch, lambda: step_prover.settle(cands, registry, ["a1"])
         )
 
     once = solves([A])
@@ -603,16 +459,19 @@ def test_a_repeated_cell_in_a_poster_is_tested_once(monkeypatch):
     assert solves([A, A]) == once
 
 
-def test_irreducible_and_propagation_check_their_input_as_prove_does():
+def test_irreducible_and_settle_check_their_input_as_prove_does():
     def post(m, x):
         m.Add(x[A] != x[B])
 
     registry = {"sneaky": Poster([A], post)}
-    for helper in (irreducible, propagation):
-        with pytest.raises(ValueError, match="no-such-house"):
-            helper(_board(), {}, ["no-such-house"], Chain([A, B]))
-        with pytest.raises(ValueError, match=r"'sneaky'.*\(0, 1\)"):
-            helper(_board(), registry, ["sneaky"], Chain([A, C]))
+    with pytest.raises(ValueError, match="no-such-house"):
+        irreducible(_board(), {}, ["no-such-house"], Chain([A, B]))
+    with pytest.raises(ValueError, match="no-such-house"):
+        step_prover.settle(_board(), {}, ["no-such-house"])
+    with pytest.raises(ValueError, match=r"'sneaky'.*\(0, 1\)"):
+        irreducible(_board(), registry, ["sneaky"], Chain([A, C]))
+    with pytest.raises(ValueError, match=r"'sneaky'.*\(0, 1\)"):
+        step_prover.settle(_board(), registry, ["sneaky"])
 
 
 def test_irreducible_drops_a_constraint_every_grid_obeys_without_a_solve(monkeypatch):

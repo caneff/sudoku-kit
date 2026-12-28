@@ -1,5 +1,5 @@
-"""The guide's candidate bookkeeping, shared by its grid requests
-(`guide_grids`), its page (`guide_html`) and its checks (`guide_file`): what a
+"""The guide's candidate bookkeeping, shared by its grids
+(`guide_grids`), its words (`guide_words`) and its checks (`guide_file`): what a
 step's claim touches, what a run of steps eliminates, a set of candidates less
 some digits, and the stuck point's candidates."""
 

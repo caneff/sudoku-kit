@@ -3,25 +3,21 @@
 
 `grids(rules, record, guide)` checks the guide file and names each grid by
 its place on the page: `start`, then per key idea its `before`, `after` and,
-when it argues one, `suppose`, then `stuck` when the record ends stuck.
-`page_order(grids)` is the same grids as one list in page order. A grid is
-`{"id", "actions", "cosmetics"}`: `actions` the SudokuPad action strings that
-draw it on the puzzle's own board, `cosmetics` the `lines` and `overlays` the
-idea's marks add in SudokuPad puzzle field shapes, and `id` a hash of both and
-of the rules file. `guide_overlay` draws a grid as SVG marks over SudokuPad's
-base image.
+when it argues one, `suppose`, then `stuck` when the record ends stuck. A grid
+is `{"cells", "cosmetics"}`: `cells` is {cell: {"digit" or "marks",
+"colours"}}, holding only the cells that show something, and `cosmetics` the
+`lines` and `overlays` the idea's marks add in SudokuPad puzzle field shapes.
+`guide_overlay` draws a grid as SVG marks over SudokuPad's base image.
 
 SudokuPad draws only the base image, the puzzle with no actions and no
-cosmetics, which is the `start` grid. `requests(...)` is that one grid, as
-`grids.json` holds it, and `missing(requests, images)` is the ids with no whole
-PNG among `images`.
+cosmetics. `base_request(rules)` is that one request, as `grids.json` holds
+it, and `is_whole_png(data)` says whether a render of it is whole.
 
 What a grid shows (`docs/guide-file.md`):
 
-- A placed digit is `vl:<digit>`; a given is the puzzle's own and is not
-  drawn. A cell still holding several digits shows them as centre marks
-  (`cd:<digit>`), only in the cells the idea's move uses or changes. Nothing is
-  struck out.
+- A placed digit is `digit`; a given is the puzzle's own and is not drawn. A
+  cell still holding several digits shows them as centre `marks`, ascending,
+  only in the cells the idea's move uses or changes. Nothing is struck out.
 - before(k) is the candidates before the idea's first step, with the early
   removals of the ideas before it taken off. Its used cells, the cells of the
   constraints its explained steps name, take solver colour `q`.
@@ -48,10 +44,6 @@ What a grid shows (`docs/guide-file.md`):
 - An outside cell (a clue cell beside the grid) is drawn like any other: its
   entered digit, its centre marks when the move uses or changes it, its
   colours.
-
-Actions come cell by cell in row order: `sl:<cell>`, its value or its centre
-marks in ascending digit order, its colour, then `ds`, so each cell's actions
-apply to that cell alone.
 """
 
 import hashlib
@@ -78,33 +70,37 @@ PNG_END = b"IEND\xaeB`\x82"  # the IEND chunk's type and CRC: a whole file ends 
 
 
 def _grid(rules, candidates, marked=None, shaded=None, cosmetics=None):
-    """One request. `candidates` is {cell: digits}; `marked`, when given, is
+    """One grid. `candidates` is {cell: digits}; `marked`, when given, is
     the cells that draw centre marks, a placed digit drawing everywhere;
     `shaded` is {cell: [colours]}; `cosmetics` the marks' lines and overlays."""
     shaded = shaded or {}
     givens = {tuple(g["cell"]) for g in rules["givens"]}
-    actions = []
-    for cell in sorted(candidates):
-        digits = sorted(candidates[cell])
-        here = []
+    cells = {}
+    for cell, digits in candidates.items():
+        here = {}
         if cell not in givens and len(digits) == 1:
-            here.append(f"vl:{digits[0]}")
-        elif cell not in givens and (marked is None or cell in marked):
-            here.extend(f"cd:{d}" for d in digits)
-        here.extend(f"co:{colour}" for colour in shaded.get(cell, []))
+            (here["digit"],) = digits
+        elif cell not in givens and digits and (marked is None or cell in marked):
+            here["marks"] = sorted(digits)
+        if cell in shaded:
+            here["colours"] = shaded[cell]
         if here:
-            actions += [f"sl:{rules_file.cell_name(cell)}", *here, "ds"]
-    return _request(rules, actions, cosmetics)
+            cells[cell] = here
+    return {"cells": cells, "cosmetics": cosmetics or _no_cosmetics()}
 
 
-def _request(rules, actions, cosmetics=None):
-    cosmetics = cosmetics or {"lines": [], "overlays": []}
-    text = json.dumps(
-        [rules, actions, cosmetics], separators=(",", ":"), sort_keys=True
-    )
+def _no_cosmetics():
+    return {"lines": [], "overlays": []}
+
+
+def base_request(rules):
+    """The one request SudokuPad is sent: the puzzle with no actions and no
+    cosmetics, its `id` a hash of that and the rules file."""
+    cosmetics = _no_cosmetics()
+    text = json.dumps([rules, [], cosmetics], separators=(",", ":"), sort_keys=True)
     return {
         "id": hashlib.sha256(text.encode()).hexdigest()[:16],
-        "actions": actions,
+        "actions": [],
         "cosmetics": cosmetics,
     }
 
@@ -161,28 +157,22 @@ def _overlay_text(text, row, column):
     }
 
 
-def _supposition(rules, sup):
-    """The "suppose this cell were X" request: no candidates, the assumed
+def _supposition(sup):
+    """The "suppose this cell were X" grid: no candidates, the assumed
     digit in `ASSUMED_COLOUR`, the forced digits numbered in order (overlay
     text in the cell's top-left corner, which shows over an entered digit) and
     the clash cells in `CLASH_COLOUR`."""
     cell, digit = sup["assume"]
-    placed = {cell: ([f"vl:{digit}"], ASSUMED_COLOUR)}
+    cells = {cell: {"digit": digit, "colours": [ASSUMED_COLOUR]}}
     overlays = []
     for place, (forced, digit) in enumerate(sup["forces"], 1):
-        placed[forced] = ([f"vl:{digit}"], None)
+        cells[forced] = {"digit": digit}
         overlays.append(
             _overlay_text(str(place), forced[0] + ORDER_ROW, forced[1] + ORDER_COLUMN)
         )
     for clash in sup["breaks"]:
-        placed[clash] = (placed.get(clash, ([], None))[0], CLASH_COLOUR)
-    actions = []
-    for cell in sorted(placed):
-        here, colour = placed[cell]
-        if colour:
-            here = [*here, f"co:{colour}"]
-        actions += [f"sl:{rules_file.cell_name(cell)}", *here, "ds"]
-    return _request(rules, actions, {"lines": [], "overlays": overlays})
+        cells.setdefault(clash, {})["colours"] = [CLASH_COLOUR]
+    return {"cells": cells, "cosmetics": {"lines": [], "overlays": overlays}}
 
 
 def _shading(cells, colour, highlights):
@@ -194,7 +184,7 @@ def _shading(cells, colour, highlights):
 
 
 def _idea(rules, registry, entry, held, record):
-    """(before, after, added): key idea `entry`'s two requests, and {cell:
+    """(before, after, added): key idea `entry`'s two grids, and {cell:
     digits} of the early removals it adds. `held` is the candidates before
     each step less the earlier ideas' early removals."""
     explained = guide_file.explained(entry)
@@ -233,7 +223,7 @@ def _idea(rules, registry, entry, held, record):
 def grids(rules, record, guide, proof_limit=guide_file.PROOF_LIMIT):
     """{"guide", "start", "ideas", "stuck"}: `guide`, a guide file as JSON
     parses it, checked against `record` (refused as `guide_file.check` does),
-    and its grid requests by place: `ideas` one {"before", "after"[,
+    and its grids by place: `ideas` one {"before", "after"[,
     "suppose"]} per key idea in file order, `stuck` None unless the record
     ends stuck."""
     guide = guide_file.check(rules, record, guide, proof_limit)
@@ -249,7 +239,7 @@ def grids(rules, record, guide, proof_limit=guide_file.PROOF_LIMIT):
         first, second, added = _idea(rules, registry, entry, held, record)
         idea = {"before": first, "after": second}
         if "supposition" in entry:
-            idea["suppose"] = _supposition(rules, entry["supposition"])
+            idea["suppose"] = _supposition(entry["supposition"])
         ideas.append(idea)
         for cell, digits in added.items():
             early[cell] = early.get(cell, set()) | digits
@@ -262,44 +252,13 @@ def grids(rules, record, guide, proof_limit=guide_file.PROOF_LIMIT):
         stuck = _grid(rules, left, narrowed)
     return {
         "guide": guide,
-        "start": _request(rules, []),
+        "start": _grid(rules, {}),
         "ideas": ideas,
         "stuck": stuck,
     }
 
 
-def page_order(grids):
-    """The requests of `grids` as one list in page order."""
-    out = [grids["start"]]
-    for idea in grids["ideas"]:
-        out += [
-            idea[place] for place in ("before", "after", "suppose") if place in idea
-        ]
-    return out + ([grids["stuck"]] if grids["stuck"] else [])
-
-
-def requests(rules, record, guide):
-    """The requests for SudokuPad to draw: just the base image, `start`. The
-    guide file is checked first, as `grids` does."""
-    return render_requests(grids(rules, record, guide))
-
-
-def render_requests(grids):
-    """The requests for SudokuPad to draw, from `grids`: just `start`."""
-    return [grids["start"]]
-
-
-def missing(requests, images):
-    """The ids among `requests`, in order and once each, with no whole PNG in
-    `images`, {id: bytes}: none at all, or a file that does not open and
-    close as a PNG does (an empty or half-written one)."""
-    return list(
-        dict.fromkeys(
-            r["id"]
-            for r in requests
-            if not (
-                images.get(r["id"], b"").startswith(PNG_START)
-                and images[r["id"]].endswith(PNG_END)
-            )
-        )
-    )
+def is_whole_png(data):
+    """Whether `data` opens and closes as a PNG does: not an empty or
+    half-written file."""
+    return data.startswith(PNG_START) and data.endswith(PNG_END)

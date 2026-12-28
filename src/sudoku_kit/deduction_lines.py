@@ -5,59 +5,56 @@ read before it writes the guide file (spec #127):
 
 The directory is a `solve-guide` output directory: it reads `rules.json` and
 `steps.json`. Each line is `D<k> (steps <numbers>): <changes>, from <constraints>.`
-with the deductions of `guide_html.deductions` in guide order, so every step
+with the deductions of `guide_words.deductions` in guide order, so every step
 of the record appears on exactly one line. The changes are the guide's step
-lines' words (`guide_html.describe_steps`: the digits a cell loses, or the
+lines' words (`guide_words.describe_steps`: the digits a cell loses, or the
 digit it is), each loss followed by what its cells have left
-(`r2c4 loses 6 (left: 1 2 3 4 5)`), and the constraints are `guide_html.named_words`, never a clue
+(`r2c4 loses 6 (left: 1 2 3 4 5)`), and the constraints are `guide_words.named_words`, never a clue
 id.
 
 Exit codes: 0 printed, 2 `rules.json` or `steps.json` missing, unreadable or
-malformed: a rules file `rules_file.load` refuses, or a step record whose
-steps lack a claim `step_search` reads or a `named` list of constraints
-`rules.json` holds.
+malformed: a rules file `rules_file.load` refuses, a step record
+`step_search.load_record` refuses, or a step naming a constraint `rules.json`
+lacks or a cell off its board.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from sudoku_kit import guide_html, rules_file, step_search
+from sudoku_kit import guide_words, rules_file, step_search
+from sudoku_kit._guide_state import claim_marks
+from sudoku_kit.guide_file import states
 
 
 def lines(rules, record):
     """One line per deduction of `record`, in guide order."""
     out = []
-    before = guide_html.states(rules, record)
-    for k, group in enumerate(guide_html.deductions(rules, record), 1):
+    before = states(rules, record)
+    for k, group in enumerate(guide_words.deductions(rules, record), 1):
         steps = ", ".join(map(str, group["steps"]))
-        changes = guide_html.describe_steps(record, before, group["steps"], left=True)
-        named = guide_html.named_words(rules, group["named"])
+        changes = guide_words.describe_steps(record, before, group["steps"], left=True)
+        named = guide_words.named_words(rules, group["named"])
         label = "steps" if len(group["steps"]) > 1 else "step"
         out.append(f"D{k} ({label} {steps}): {changes}, from {named}.")
     return out
 
 
 def _record(path, rules):
-    """The step record at `path`, refused, naming the step, when a step has
-    no claim `step_search` reads or names a constraint `rules` lacks."""
-    record = rules_file.read_json(path)
-    if not isinstance(record, dict) or not isinstance(record.get("steps"), list):
-        raise ValueError(f"{path} has no steps list")
+    """The step record at `path`, refused when there is none, or when a step
+    names a constraint `rules` lacks or claims a cell off its board."""
+    if not path.exists():
+        raise ValueError(f"{path} does not exist")
+    record = step_search.load_record(path)
     names = set(rules_file.registry(rules))
+    cells = set(rules_file.cells(rules))
     for k, step in enumerate(record["steps"], 1):
-        if not isinstance(step, dict):
-            raise ValueError(f"{path} step {k} is not a JSON object")
-        try:
-            step_search.claim_from_json(step.get("claim"))
-        except ValueError as e:
-            raise ValueError(f"{path} step {k}: {e}") from e
-        named = step.get("named")
-        if not isinstance(named, list) or not named:
-            raise ValueError(f"{path} step {k} has no named list of constraints")
-        unknown = [name for name in named if name not in names]
+        unknown = [name for name in step["named"] if name not in names]
         if unknown:
             raise ValueError(f"{path} step {k} names {unknown}, not in rules.json")
+        off = sorted(claim_marks(step["claim"])[0] - cells)
+        if off:
+            raise ValueError(f"{path} step {k} claims {off}, off the board")
     return record
 
 

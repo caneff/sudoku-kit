@@ -19,7 +19,7 @@ from link_helpers import d_payload_of_text as _d_payload
 
 from sudoku_kit import link_codec
 from sudoku_kit.link_codec import decode_puzzle, encode_link, read_link, shorten_link
-from sudoku_kit.step_prover import Chain, Either, Place, house, propagation, prove
+from sudoku_kit.step_prover import Chain, Either, Place, house, prove
 
 A, B = (0, 0), (0, 1)
 REGISTRY = {"pair": house([A, B])}
@@ -65,27 +65,13 @@ def test_every_link_refusal_is_a_value_error(monkeypatch, tmp_path, capsys):
 
 
 @pytest.mark.parametrize(
-    "claim", [Chain((A, B)), Either(({A: 1, B: 2},))], ids=["chain", "either"]
+    ("claim", "candidates"),
+    [
+        (Chain((A, B)), {A: {1}, B: {2}}),
+        (Either(({A: 1, B: 2},)), {A: {1}, B: {2}}),
+        (Place(A, [1]), {A: {1, 2}, B: {2}}),
+    ],
+    ids=["chain", "either", "place"],
 )
-def test_a_one_solve_claim_propagates_its_negation_first(claim):
-    candidates = {A: {1}, B: {2}}
+def test_every_claim_kind_is_proved(claim, candidates):
     assert prove(candidates, REGISTRY, ["pair"], claim).status == "proved"
-    result = propagation(candidates, REGISTRY, ["pair"], claim)
-    assert result.proves
-    assert result.eliminations[0].by == "negated claim"
-
-
-def test_a_place_runs_its_negation_once_per_removed_digit():
-    candidates = {A: {1, 2}, B: {2}}
-    claim = Place(A, [1])
-    assert prove(candidates, REGISTRY, ["pair"], claim).status == "proved"
-    result = propagation(candidates, REGISTRY, ["pair"], claim)
-    assert result.proves
-    assert result.eliminations[0] == ("negated claim", A, (1,))
-
-
-def test_a_place_with_nothing_to_remove_logs_no_negated_claim():
-    claim = Place(A, [1])
-    result = propagation({A: {1}, B: {2}}, REGISTRY, ["pair"], claim)
-    assert result.proves
-    assert result.eliminations == ()

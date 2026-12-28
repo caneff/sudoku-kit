@@ -1,7 +1,7 @@
 # A per-rule registry, and a draft import mode
 
 sudoku-kit keeps each rule's parts where they are used. The CP-SAT poster is in
-`clue_rules.RULES`, the guide's words in `guide_html.CLUE_WORDS`, the drawing
+`clue_rules.RULES`, the guide's words in `guide_words.CLUE_WORDS`, the drawing
 in `guide_html._clue`, and the SudokuPad reading in `sudokupad_import`. These
 are not merged into one `RuleSpec` registry.
 

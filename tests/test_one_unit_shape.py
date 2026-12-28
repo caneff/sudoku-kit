@@ -16,15 +16,14 @@ import pytest
 
 from sudoku_kit.step_prover import (
     Chain,
-    Elimination,
     IrreducibleResult,
     Place,
     Poster,
     ProofResult,
     house,
     irreducible,
-    propagation,
     prove,
+    settle,
 )
 
 A, B, C = (0, 0), (0, 1), (0, 2)
@@ -41,10 +40,6 @@ def test_the_step_prover_end_to_end():
     assert irreducible(cands, registry, ["ab"], place, given=given) == (
         IrreducibleResult("proved", (), None, True)
     )
-    result = propagation(cands, registry, [], place, given=given)
-    assert result.proves
-    assert result.eliminations[0] == Elimination("negated claim", A, (1,))
-    assert {e.by for e in result.eliminations[1:]} == {"given chain 1"}
 
     def broken(m, x):
         m.NewIntVar(3, 1, "broken")
@@ -60,10 +55,15 @@ def test_the_step_prover_end_to_end():
         "buggy": Poster([A], buggy),
         "sneaky": Poster([A], sneaky),
     }
-    for entry in (prove, irreducible, propagation):
+    entries = (
+        lambda names: prove(cands, registry, names, Chain([A, B])),
+        lambda names: irreducible(cands, registry, names, Chain([A, B])),
+        lambda names: settle(cands, registry, names),
+    )
+    for entry in entries:
         with pytest.raises(ValueError, match='name: "broken"'):
-            entry(cands, registry, ["broken"], Chain([A, B]))
+            entry(["broken"])
         with pytest.raises(KeyError, match="missing"):
-            entry(cands, registry, ["buggy"], Chain([A, B]))
+            entry(["buggy"])
         with pytest.raises(ValueError, match="does not declare"):
-            entry(cands, registry, ["sneaky"], Chain([A, B]))
+            entry(["sneaky"])

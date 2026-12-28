@@ -7,6 +7,7 @@ step that only holds because of a wrong replay still fails.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -234,6 +235,90 @@ def test_a_search_whose_proofs_all_time_out_records_a_timed_out_stuck_point(stuc
     assert record["stuck"]["grid"][4][5] == 4
     assert record["stuck"]["grid"][0][0] == 0
     assert record["stuck"]["candidates"][0][0] == [1, 2, 3, 4, 5, 6]
+
+
+def test_a_built_guide_keeps_the_searchs_exit_code(tmp_path):
+    # Every proof times out, so the search ends at 5 and the guide is still built.
+    guide, out = tmp_path / "guide.json", tmp_path / "out"
+    guide.write_text(json.dumps({"version": 1, "entries": []}))
+    argv = [str(DIAGONAL_DOTS), str(out), "--guide", str(guide)]
+
+    assert guided(main, [*argv, "--proof-limit", "0.0"], tmp_path / "grids") == 5
+    assert (out / "guide.html").exists()
+
+
+def test_a_deletion_trial_that_times_out_is_recorded(tmp_path, monkeypatch):
+    irreducible = step_search.irreducible
+
+    def starved(*args, **kwargs):
+        return irreducible(*args, **kwargs | {"time_limit": 0.0})
+
+    monkeypatch.setattr(step_search, "irreducible", starved)
+
+    # Step 25 is the first one that needs more than one constraint.
+    code, record, rules = _run(DIAGONAL_DOTS, tmp_path, "--max-steps", "25")
+
+    assert code == 0
+    assert len(record["steps"]) == 25
+    assert record["timeouts"]
+    assert {t["step"] for t in record["timeouts"]} == {24}
+    named = rules_file.registry(rules)
+    for entry in record["timeouts"]:
+        assert set(entry) == {"step", "claim", "named"}
+        assert entry["claim"]["cell"]
+        assert set(entry["named"]) <= set(named)
+
+
+_CLAIM = {"cell": [0, 0], "digits": [1]}
+_STEP = {"claim": _CLAIM, "named": ["row 1"], "hard": False, "by": "search"}
+
+
+_STUCK = {"candidates": [[[1]]], "outside": [], "timeouts": 0}
+
+
+def _record(**changes):
+    return {"steps": [], "timeouts": [], "stuck": None} | changes
+
+
+@pytest.mark.parametrize(
+    ("record", "cause"),
+    [
+        ({"steps": []}, "no timeouts list"),
+        ([], "not a JSON object"),
+        ({"timeouts": [], "stuck": None}, "no steps list"),
+        ({"steps": [], "timeouts": []}, "stuck"),
+        (_record(stuck=3), "stuck"),
+        (_record(steps=[3]), "step 1"),
+        (_record(steps=[_STEP | {"claim": {}}]), "step 1"),
+        (_record(steps=[_STEP | {"named": "row 1"}]), "step 1 .*named"),
+        (_record(steps=[_STEP | {"named": [["row 1"]]}]), "step 1 .*named"),
+        (_record(steps=[_STEP | {"named": []}]), "step 1 .*named"),
+        (_record(steps=[{"claim": _CLAIM, "named": ["row 1"]}]), "step 1 .*hard"),
+        (_record(steps=[_STEP | {"hard": "no"}]), "step 1 .*hard"),
+        (_record(steps=[_STEP | {"claim": _CLAIM | {"digits": [[1]]}}]), "step 1"),
+        (_record(steps=[_STEP | {"claim": _CLAIM | {"cell": [0]}}]), "step 1"),
+        (_record(steps=[_STEP | {"claim": {"chain": [[0, 0], [0, "1"]]}}]), "step 1"),
+        (_record(stuck={}), "stuck"),
+        (_record(stuck={"timeouts": 0}), "stuck"),
+        (_record(stuck=_STUCK | {"candidates": [[1]]}), "stuck"),
+        (_record(stuck=_STUCK | {"outside": [{"cell": [0, -1]}]}), "stuck"),
+        (_record(timeouts=[{"step": 0, "named": ["row 1"]}]), "timeout 1"),
+        (_record(timeouts=[{"step": 0, "claim": _CLAIM}]), "timeout 1 .*named"),
+    ],
+)
+def test_a_damaged_step_record_is_refused_naming_the_file(
+    tmp_path, capsys, record, cause
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "steps.json").write_text(json.dumps(record))
+
+    code = main([str(DIAGONAL_DOTS), str(out)])
+
+    err = capsys.readouterr().err
+    assert code == 2
+    assert re.search(f"steps\\.json.*{cause}", err)
+    assert sorted(p.name for p in out.iterdir()) == ["steps.json"]
 
 
 def _hint(out, claim, *named, extra=()):

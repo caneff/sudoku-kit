@@ -2,11 +2,15 @@
 and the builders of a step and a step record on it written by hand; `RULES`
 and `RECORD`, `TOY` with its solution and the record `SIX`; `BOARD`, an
 invented 4x4 board the command line searches, with `guide_for`, a guide file
-for its record; made-up PNGs and the page built from them."""
+for its record; made-up PNGs, the page built from them, and `Page`, that page
+read back as parsed markup."""
 
 import json
 import struct
 import zlib
+from html.parser import HTMLParser
+
+from import_helpers import DIAGONAL_DOTS
 
 from sudoku_kit import guide_grids, guide_html, guide_overlay, step_search
 
@@ -116,9 +120,8 @@ def toy_board(**changes):
 def build_page(rules, record, guide, image=None, board=None, base=None):
     """`guide_html.guide_page` over a made-up base image and `board`."""
     grids = guide_grids.grids(rules, record, guide)
-    images = {grids["start"]["id"]: base or png(90)}
     return guide_html.guide_page(
-        rules, record, grids, images, board or toy_board(), image
+        rules, record, grids, base or png(90), board or toy_board(), image
     )
 
 
@@ -231,24 +234,10 @@ RULES = TOY | {"solution": [[1, 2, 3, 4], [3, 4, 1, 2], [4, 3, 2, 1], [2, 1, 4, 
 RECORD = make_record(*SIX)
 
 
-def grid_cells(request):
-    """{cell name: {"vl": digit, "cd" / "pm": [digits], "co": colours}} of a request's
-    actions, each action applying to the cell selected before it; a cell's
-    colours run together in order ("q5")."""
-    cells, here = {}, None
-    for action in request["actions"]:
-        kind, _, arg = action.partition(":")
-        if kind == "sl":
-            here = cells.setdefault(arg, {})
-        elif kind == "vl":
-            here["vl"] = int(arg)
-        elif kind in ("cd", "pm"):
-            here.setdefault(kind, []).append(int(arg))
-        elif kind == "co":
-            here["co"] = here.get("co", "") + arg
-        else:
-            assert kind == "ds", action
-    return cells
+def grid_cells(grid):
+    """{cell name: what the cell shows} of a grid: `digit`, `marks` (centre
+    marks) and `colours`, each only when the cell has it."""
+    return {cell_name(cell): state for cell, state in grid["cells"].items()}
 
 
 def two_ideas(**first):
@@ -265,8 +254,83 @@ def two_ideas(**first):
 def drawings(rules, record, guide):
     """Every grid of `guide` in page order: the drawings, not the one request
     SudokuPad is sent."""
-    return guide_grids.page_order(guide_grids.grids(rules, record, guide))
+    grids = guide_grids.grids(rules, record, guide)
+    out = [grids["start"]]
+    for idea in grids["ideas"]:
+        out += [
+            idea[place] for place in ("before", "after", "suppose") if place in idea
+        ]
+    return out + ([grids["stuck"]] if grids["stuck"] else [])
 
 
 def toy_drawings(guide, record=RECORD, rules=RULES):
     return drawings(rules, record, guide)
+
+
+PUZZLE = DIAGONAL_DOTS
+
+
+class Page(HTMLParser):
+    """The guide's elements, in order: (tag, attributes, text, svg index)."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.elements = []
+        self._svg = -1
+        self._open = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "svg":
+            self._svg += 1
+        element = [tag, dict(attrs), "", self._svg]
+        self.elements.append(element)
+        self._open.append(element)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        self._open.pop()
+
+    def handle_endtag(self, tag):
+        while self._open:
+            if self._open.pop()[0] == tag:
+                return
+
+    def handle_data(self, data):
+        if self._open:
+            self._open[-1][2] += data
+
+    def find(self, tag=None, cls=None):
+        return [
+            e
+            for e in self.elements
+            if tag in (None, e[0])
+            and (cls is None or cls in e[1].get("class", "").split())
+        ]
+
+
+def toy_page(steps, *entries, rules=TOY, image=None):
+    return Page(build_page(rules, make_record(*steps), guide_file(*entries), image))
+
+
+def step_lines_of(page):
+    """[(data-steps, text)] of each step line, in page order."""
+    return [(e[1]["data-steps"], e[2]) for e in page.find("li", "step")]
+
+
+def covered_steps(page):
+    """The step numbers the step lines cover, sorted."""
+    return sorted(int(n) for steps, _ in step_lines_of(page) for n in steps.split())
+
+
+def write_guide(tmp_path, guide):
+    path = tmp_path / "guide.json"
+    path.write_text(json.dumps(guide))
+    return path
+
+
+SUBSET_STEPS = [
+    make_step(["white-a"], (0, 0), [1, 2, 3]),
+    make_step(["white-b"], (2, 2), [1, 2, 3]),
+    make_step(["white-a"], (0, 1), [1, 2, 3]),
+]
