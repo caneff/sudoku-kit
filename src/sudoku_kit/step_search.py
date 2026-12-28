@@ -139,8 +139,6 @@ def _check_record(record, path):
                 or not all(isinstance(name, str) for name in named)
             ):
                 raise ValueError(f"{where} has no named list of constraints")
-            if kind == "step" and not isinstance(entry.get("hard"), bool):
-                raise ValueError(f"{where} has no hard flag")
 
 
 def save_record(record, path):

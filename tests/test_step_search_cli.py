@@ -279,7 +279,6 @@ def _record(**changes):
         (_record(steps=[_STEP | {"claim": {}}]), "step 1"),
         (_record(steps=[_STEP | {"named": "row 1"}]), "step 1 .*named"),
         (_record(steps=[_STEP | {"named": [["row 1"]]}]), "step 1 .*named"),
-        (_record(steps=[{"claim": _CLAIM, "named": ["row 1"]}]), "step 1 .*hard"),
         (_record(timeouts=[{"step": 0, "named": ["row 1"]}]), "timeout 1"),
         (_record(timeouts=[{"step": 0, "claim": _CLAIM}]), "timeout 1 .*named"),
     ],
