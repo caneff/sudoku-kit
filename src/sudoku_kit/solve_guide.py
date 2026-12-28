@@ -154,7 +154,7 @@ def main(argv=None):
     parser.add_argument(
         "--grids",
         type=Path,
-        help="a directory to write grids.json into: the grid requests of --guide",
+        help="a directory to write grids.json into: the base image request",
     )
     args = parser.parse_args(argv)
     path = args.output / "steps.json"
@@ -235,31 +235,25 @@ def main(argv=None):
     except TimeoutError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 5
-    requests = guide_grids.render_requests(grids)
+    base_request = guide_grids.base_request(rules)
+    base_id = base_request["id"]
     args.grids.mkdir(parents=True, exist_ok=True)
-    _write(grids_path, requests)
-    images = {
-        r["id"]: (args.grids / f"{r['id']}.png").read_bytes()
-        for r in requests
-        if (args.grids / f"{r['id']}.png").is_file()
-    }
-    ids = [r["id"] for r in requests]
-    missing = guide_grids.missing(requests, images)
-    missing += [
-        i for i in guide_overlay.missing_files(args.grids, ids) if i not in missing
-    ]
-    if missing:
-        print("missing grid images:")
-        for grid_id in missing:
-            print(f"  {grid_id}")
+    _write(grids_path, [base_request])
+    # the base image is three files: the PNG, and the two render_grids.py
+    # writes beside it
+    names = (f"{base_id}.png", f"{base_id}.viewbox", "board.json")
+    files = [args.grids / name for name in names]
+    base = files[0].read_bytes() if all(f.is_file() for f in files) else b""
+    if not guide_grids.is_whole_png(base):
+        print(f"missing grid images:\n  {base_id}")
         return 6
     try:
-        board = guide_overlay.load_board(args.grids, grids["start"]["id"])
+        board = guide_overlay.load_board(args.grids, base_id)
     except ValueError as e:
         print(f"solve-guide: {e}", file=sys.stderr)
         return 2
     page_path.write_text(
-        guide_html.guide_page(rules, record, grids, images, board, image)
+        guide_html.guide_page(rules, record, grids, base, board, image)
     )
     return code
 

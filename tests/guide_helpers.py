@@ -116,9 +116,8 @@ def toy_board(**changes):
 def build_page(rules, record, guide, image=None, board=None, base=None):
     """`guide_html.guide_page` over a made-up base image and `board`."""
     grids = guide_grids.grids(rules, record, guide)
-    images = {grids["start"]["id"]: base or png(90)}
     return guide_html.guide_page(
-        rules, record, grids, images, board or toy_board(), image
+        rules, record, grids, base or png(90), board or toy_board(), image
     )
 
 
@@ -231,24 +230,10 @@ RULES = TOY | {"solution": [[1, 2, 3, 4], [3, 4, 1, 2], [4, 3, 2, 1], [2, 1, 4, 
 RECORD = make_record(*SIX)
 
 
-def grid_cells(request):
-    """{cell name: {"vl": digit, "cd" / "pm": [digits], "co": colours}} of a request's
-    actions, each action applying to the cell selected before it; a cell's
-    colours run together in order ("q5")."""
-    cells, here = {}, None
-    for action in request["actions"]:
-        kind, _, arg = action.partition(":")
-        if kind == "sl":
-            here = cells.setdefault(arg, {})
-        elif kind == "vl":
-            here["vl"] = int(arg)
-        elif kind in ("cd", "pm"):
-            here.setdefault(kind, []).append(int(arg))
-        elif kind == "co":
-            here["co"] = here.get("co", "") + arg
-        else:
-            assert kind == "ds", action
-    return cells
+def grid_cells(grid):
+    """{cell name: what the cell shows} of a grid: `digit`, `marks` (centre
+    marks) and `colours`, each only when the cell has it."""
+    return {cell_name(cell): state for cell, state in grid["cells"].items()}
 
 
 def two_ideas(**first):
@@ -265,7 +250,13 @@ def two_ideas(**first):
 def drawings(rules, record, guide):
     """Every grid of `guide` in page order: the drawings, not the one request
     SudokuPad is sent."""
-    return guide_grids.page_order(guide_grids.grids(rules, record, guide))
+    grids = guide_grids.grids(rules, record, guide)
+    out = [grids["start"]]
+    for idea in grids["ideas"]:
+        out += [
+            idea[place] for place in ("before", "after", "suppose") if place in idea
+        ]
+    return out + ([grids["stuck"]] if grids["stuck"] else [])
 
 
 def toy_drawings(guide, record=RECORD, rules=RULES):

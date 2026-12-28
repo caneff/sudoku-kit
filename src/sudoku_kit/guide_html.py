@@ -10,7 +10,7 @@ its named constraints or of its claims). A step whose claim is a chain or an
 position. Grouping is computed from the record alone, so two runs over the
 same record group its steps the same way.
 
-`guide_page(rules, record, grids, images)` is the whole guide. The guide file,
+`guide_page(rules, record, grids, base, board)` is the whole guide. The guide file,
 version 1, is described in `docs/guide-file.md`: an ordered list of entries,
 each a key idea or a fill stretch over a run of steps, together covering every
 step of the record exactly once, in order. `guide_file.check` refuses one that
@@ -19,10 +19,9 @@ title, the original image once when given, the rules file's `rules_text` and
 the picture of the starting grid.
 
 SudokuPad draws the puzzle once (#204): `guide_grids.grids` checks the guide
-file and says what each grid shows, by its place on the page, and `images`
-holds the one PNG SudokuPad drew, the puzzle with no marks, by the id of the
-`start` request. The page embeds it once as a data URI so it stays one file,
-refuses to build without it, and draws every grid as that image with the
+file and says what each grid shows, by its place on the page, and `base`
+is the one PNG SudokuPad drew, the puzzle with no marks. The page embeds it
+once as a data URI so it stays one file, refuses to build without it, and draws every grid as that image with the
 marks over it as inline SVG (`guide_overlay`), in a Roboto subset the page
 carries. The library's own SVG board (`render`) stays only for `plain_page`,
 the import check's side-by-side.
@@ -257,7 +256,8 @@ def _clue(grid, clue):
 def render(rules):
     """The plain board as an SVG string: its cells, house edges, clues and
     givens, for the import check's side-by-side (`plain_page`). A guide page
-    never uses it: SudokuPad draws those grids (`guide_grids`)."""
+    never uses it: it draws its grids over SudokuPad's base image
+    (`guide_overlay`)."""
     grid = Grid(rules)
     out = [
         f'<svg class="grid" xmlns="http://www.w3.org/2000/svg" '
@@ -617,7 +617,7 @@ def _key_section(entry, key, pictures, board, steps_also):
     side, then its number badge, the break-in label when flagged, its heading
     and its paragraphs, which sit beside its supposition picture, in the row
     under, when it has one. `pictures` is {"before", "after"[, "suppose"]}: the
-    grid requests, drawn over `board`."""
+    grids, drawn over `board`."""
     tag = '<span class="breakin">Break-in</span>' if entry.get("break_in") else ""
     text = (
         f'<div class="text"><div class="eyebrow"><span class="num">{key}</span>'
@@ -645,20 +645,19 @@ def _key_section(entry, key, pictures, board, steps_also):
     )
 
 
-def guide_page(rules, record, grids, images, board, image=None):
+def guide_page(rules, record, grids, base, board, image=None):
     """The solve guide `grids["guide"]` laid out for `record`, the image once
     at the top when given. `grids` is `guide_grids.grids` for the guide file,
-    `images` is {grid id: PNG bytes} holding a whole PNG for the `start`
-    request, the puzzle with no marks (the page embeds it once as a data URI,
-    and refuses to build without it, naming its id), and `board` is the
-    `guide_overlay.Board` of where that image sits."""
-    missing = guide_grids.missing(guide_grids.render_requests(grids), images)
-    if missing:
-        raise ValueError(f"no image for the grids {', '.join(missing)}")
+    `base` is the PNG bytes of the puzzle with no marks (the page embeds it
+    once as a data URI, and refuses to build unless it is whole, naming its
+    id), and `board` is the `guide_overlay.Board` of where that image sits."""
+    if not guide_grids.is_whole_png(base):
+        base_id = guide_grids.base_request(rules)["id"]
+        raise ValueError(f"no image for the grid {base_id}")
     guide, ideas = grids["guide"], iter(grids["ideas"])
     before = states(rules, record)
     body = [
-        f"{guide_overlay.defs(images[grids['start']['id']], board)}"
+        f"{guide_overlay.defs(base, board)}"
         '<header class="intro"><div class="introtext">'
         '<div class="overline">Solve guide</div>'
         f"<h1>{html.escape(rules.get('title', 'Solve guide'))}</h1>"

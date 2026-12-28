@@ -1,11 +1,10 @@
-"""The grids a guide needs (specs #158 and #204): every grid in page order is a
-content-hash `id` and the SudokuPad `actions` that draw it, and `solve-guide
---guide --grids` writes `grids.json` with just the base image, the puzzle with
-no marks. The board is the made-up 4x4 `TOY`; the step record is `SIX`.
+"""The grids a guide needs (specs #158 and #204): every grid in page order is
+the cells it shows, and `solve-guide --guide --grids` writes `grids.json` with
+just the base image, the puzzle with no marks. The board is the made-up 4x4
+`TOY`; the step record is `SIX`.
 
-Blind to: SudokuPad itself. Nothing here renders an action, so whether
-`sl:`, `vl:`, `cd:` and `co:` draw what they are meant to is sudokupad-render's
-suite and a run by hand.
+Blind to: SudokuPad itself. Nothing here renders the request, so that is
+sudokupad-render's suite and a run by hand.
 """
 
 import base64
@@ -37,13 +36,13 @@ from sudoku_kit import guide_grids, step_search
 from sudoku_kit.solve_guide import main
 
 
-def test_one_request_per_grid_in_page_order():
-    requests = toy_drawings(two_ideas())
+def test_one_drawing_per_grid_in_page_order():
+    drawn = toy_drawings(two_ideas())
 
     # the starting grid, each idea's before and after
-    assert len(requests) == 5
-    assert requests[0]["actions"] == []
-    assert all(set(r) == {"id", "actions", "cosmetics"} for r in requests)
+    assert len(drawn) == 5
+    assert drawn[0]["cells"] == {}
+    assert all(set(g) == {"cells", "cosmetics"} for g in drawn)
 
 
 def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():
@@ -52,20 +51,23 @@ def test_a_before_grid_shades_the_cells_the_move_uses_and_marks_only_them():
     # white-a's cells, row 2 and column 3 are used; the idea changes r1c1 and r2c3
     used = {"r1c1", "r1c2", "r2c1", "r2c2", "r2c3", "r2c4"}
     used |= {"r1c3", "r3c3", "r4c3"}
-    assert {c for c, v in before.items() if v.get("co") == "q"} == used
-    assert all(v.get("co") in (None, "q") for v in before.values())
-    assert {c for c, v in before.items() if "cd" in v} == used
+    assert {c for c, v in before.items() if v.get("colours") == ["q"]} == used
+    assert all(v.get("colours") in (None, ["q"]) for v in before.values())
+    assert {c for c, v in before.items() if "marks" in v} == used
     # step 1 left r1c3 with 1, 2, 3
-    assert before["r1c3"]["cd"] == [1, 2, 3]
+    assert before["r1c3"]["marks"] == [1, 2, 3]
 
 
 def test_an_after_grid_shades_the_cells_the_move_changed():
     after = grid_cells(toy_drawings(two_ideas())[2])
 
-    assert {c for c, v in after.items() if v.get("co") == "8"} == {"r1c1", "r2c3"}
-    assert after["r1c1"]["cd"] == [1, 2, 3]
-    assert after["r2c3"]["cd"] == [1, 2]
-    assert "q" not in {v.get("co") for v in after.values()}
+    assert {c for c, v in after.items() if v.get("colours") == ["8"]} == {
+        "r1c1",
+        "r2c3",
+    }
+    assert after["r1c1"]["marks"] == [1, 2, 3]
+    assert after["r2c3"]["marks"] == [1, 2]
+    assert all("q" not in v.get("colours", []) for v in after.values())
 
 
 def test_a_placed_digit_is_a_value_and_a_given_is_not_drawn():
@@ -73,9 +75,9 @@ def test_a_placed_digit_is_a_value_and_a_given_is_not_drawn():
     rules = RULES | {"givens": [{"cell": [0, 1], "digit": 2}]}
     before, after = toy_drawings(guide_file(key_entry(1, 1)), solved, rules)[1:]
 
-    assert grid_cells(before)["r1c1"] == {"cd": [1, 2, 3, 4], "co": "q"}
-    assert grid_cells(after)["r1c1"] == {"vl": 1, "co": "8"}
-    assert grid_cells(before)["r1c2"] == {"co": "q"}
+    assert grid_cells(before)["r1c1"] == {"marks": [1, 2, 3, 4], "colours": ["q"]}
+    assert grid_cells(after)["r1c1"] == {"digit": 1, "colours": ["8"]}
+    assert grid_cells(before)["r1c2"] == {"colours": ["q"]}
     assert "r1c2" not in grid_cells(after)
 
 
@@ -93,9 +95,9 @@ def test_an_unexplained_steps_removal_is_in_the_next_before_grid_not_the_after_g
         grid_cells(r) for r in toy_drawings(guide, record)[1:]
     )
 
-    assert before_first["r1c2"]["cd"] == [1, 2, 3, 4]
-    assert after_first["r1c2"]["cd"] == [1, 2, 3, 4]
-    assert before_second["r1c2"]["cd"] == [1, 2, 3]
+    assert before_first["r1c2"]["marks"] == [1, 2, 3, 4]
+    assert after_first["r1c2"]["marks"] == [1, 2, 3, 4]
+    assert before_second["r1c2"]["marks"] == [1, 2, 3]
 
 
 def test_a_claimed_cell_narrowed_by_a_routine_step_in_the_run_draws_as_the_record_leaves_it():
@@ -110,8 +112,8 @@ def test_a_claimed_cell_narrowed_by_a_routine_step_in_the_run_draws_as_the_recor
 
     before, after = (grid_cells(r) for r in toy_drawings(guide, record)[1:])
 
-    assert before["r1c1"]["cd"] == [1, 2, 3, 4]
-    assert after["r1c1"] == {"vl": 1, "co": "8"}
+    assert before["r1c1"]["marks"] == [1, 2, 3, 4]
+    assert after["r1c1"] == {"digit": 1, "colours": ["8"]}
 
 
 def test_a_claimed_cell_has_the_ideas_early_removals_taken_off():
@@ -122,7 +124,7 @@ def test_a_claimed_cell_has_the_ideas_early_removals_taken_off():
 
     after = grid_cells(toy_drawings(guide, record)[2])
 
-    assert after["r1c1"]["cd"] == [1, 2]
+    assert after["r1c1"]["marks"] == [1, 2]
 
 
 def test_a_cell_no_explained_step_claims_keeps_the_routine_steps_out_of_the_after_grid():
@@ -135,7 +137,7 @@ def test_a_cell_no_explained_step_claims_keeps_the_routine_steps_out_of_the_afte
 
     after = grid_cells(toy_drawings(guide, record)[2])
 
-    assert after["r1c2"]["cd"] == [1, 2, 3, 4]
+    assert after["r1c2"]["marks"] == [1, 2, 3, 4]
 
 
 def test_early_removals_carry_into_every_later_grid():
@@ -156,14 +158,14 @@ def test_early_removals_carry_into_every_later_grid():
 
     # the idea's before grid shows the cell it will change, unshaded; its after
     # grid shades it
-    assert grid_cells(early[1])["r3c4"] == {"cd": [1, 2, 3, 4]}
+    assert grid_cells(early[1])["r3c4"] == {"marks": [1, 2, 3, 4]}
     assert "r3c4" not in grid_cells(plain[1])
     after = grid_cells(early[2])
-    assert after["r3c4"] == {"cd": [1, 2, 3], "co": "8"}
+    assert after["r3c4"] == {"marks": [1, 2, 3], "colours": ["8"]}
     # the later idea uses r3c4 and starts without the 4
-    assert grid_cells(plain[3])["r3c4"]["cd"] == [1, 2, 3, 4]
-    assert grid_cells(early[3])["r3c4"]["cd"] == [1, 2, 3]
-    assert grid_cells(early[4])["r3c4"]["cd"] == [1, 2, 3]
+    assert grid_cells(plain[3])["r3c4"]["marks"] == [1, 2, 3, 4]
+    assert grid_cells(early[3])["r3c4"]["marks"] == [1, 2, 3]
+    assert grid_cells(early[4])["r3c4"]["marks"] == [1, 2, 3]
 
 
 def test_the_stuck_point_ends_the_grids_without_the_early_removals():
@@ -187,46 +189,32 @@ def test_the_stuck_point_ends_the_grids_without_the_early_removals():
     stuck = grid_cells(requests[-1])
 
     assert len(requests) == 6
-    assert stuck["r1c4"]["cd"] == [2, 3, 4]
+    assert stuck["r1c4"]["marks"] == [2, 3, 4]
     # r2c1 still holds every digit: blank, as the old stuck grid drew it
     assert "r2c1" not in stuck
-    assert all("co" not in v for v in stuck.values())
+    assert all("colours" not in v for v in stuck.values())
 
 
-def test_the_same_state_gives_the_same_id():
-    one = toy_drawings(two_ideas())
-    again = toy_drawings(two_ideas())
-    # step 4 in the idea's run or in a fill after it: the same state before
-    # the next idea
-    split = toy_drawings(
-        guide_file(
-            fill_entry(1, 1),
-            key_entry(2, 3, explains=[2, 3]),
-            fill_entry(4, 4),
-            key_entry(5, 5),
-            fill_entry(6, 6),
-        )
-    )
-
-    assert [r["id"] for r in one] == [r["id"] for r in again]
-    assert one[3]["id"] == split[3]["id"]
-    assert len({r["id"] for r in one}) == len(one)
-    assert one[1]["id"] != one[2]["id"]
+def test_the_base_image_id_and_request_are_unchanged():
+    # pinned: the /solve-guide skill's renders are named by this id
+    assert guide_grids.base_request(BOARD) == {
+        "id": "1776249edf44bfee",
+        "actions": [],
+        "cosmetics": {"lines": [], "overlays": []},
+    }
 
 
-def test_actions_come_in_a_fixed_order():
+def test_a_grid_holds_each_cells_marks_digit_and_colours_as_data():
     record = make_record(make_step(["white-a"], (0, 0), [1, 2]))
 
     before, after = toy_drawings(guide_file(key_entry(1, 1)), record)[1:]
 
-    assert before["actions"] == [
-        *["sl:r1c1", "cd:1", "cd:2", "cd:3", "cd:4", "co:q", "ds"],
-        *["sl:r1c2", "cd:1", "cd:2", "cd:3", "cd:4", "co:q", "ds"],
-    ]
-    assert after["actions"] == [
-        *["sl:r1c1", "cd:1", "cd:2", "co:8", "ds"],
-        *["sl:r1c2", "cd:1", "cd:2", "cd:3", "cd:4", "ds"],
-    ]
+    every = {"marks": [1, 2, 3, 4], "colours": ["q"]}
+    assert before["cells"] == {(0, 0): every, (0, 1): every}
+    assert after["cells"] == {
+        (0, 0): {"marks": [1, 2], "colours": ["8"]},
+        (0, 1): {"marks": [1, 2, 3, 4]},
+    }
 
 
 def test_the_guide_file_is_checked_before_a_request_is_written():
@@ -256,11 +244,8 @@ def test_the_command_asks_for_one_render_the_puzzle_with_no_marks(tmp_path):
 
     written = json.loads((grids / "grids.json").read_text())
     checked = guide_file_module.check(BOARD, record, json.loads(guide.read_text()))
-    assert written == guide_grids.requests(BOARD, record, checked)
-    assert len(guide_grids.page_order(guide_grids.grids(BOARD, record, checked))) == 3
-    assert [(r["actions"], r["cosmetics"]) for r in written] == [
-        ([], {"lines": [], "overlays": []})
-    ]
+    assert written == [guide_grids.base_request(BOARD)]
+    assert len(drawings(BOARD, record, checked)) == 3
 
 
 def test_grids_without_a_guide_is_refused_and_a_refused_guide_removes_grids_json(
@@ -370,13 +355,12 @@ def test_a_viewbox_or_board_file_that_does_not_read_exits_2_naming_it(
     assert not (tmp_path / "out" / "guide.html").exists()
 
 
-def test_another_puzzles_grids_have_other_ids():
+def test_another_puzzles_base_image_has_another_id():
     other = RULES | {"givens": [{"cell": [3, 3], "digit": 3}]}
-    ours = toy_drawings(two_ideas())
-    theirs = toy_drawings(two_ideas(), rules=other)
 
-    assert ours[0]["actions"] == theirs[0]["actions"] == []
-    assert not {r["id"] for r in ours} & {r["id"] for r in theirs}
+    assert (
+        guide_grids.base_request(RULES)["id"] != guide_grids.base_request(other)["id"]
+    )
 
 
 def test_an_earlier_page_is_removed_while_the_base_image_is_missing(tmp_path):
@@ -439,15 +423,15 @@ def _outside_before_after(step):
 def test_an_outside_cell_that_is_solved_shows_its_digit_and_colours():
     before, after = _outside_before_after(make_step(["sky-row"], (2, -1), [1]))
 
-    assert grid_cells(before)["r3c0"] == {"cd": [1, 2, 3, 4], "co": "q"}
-    assert grid_cells(after)["r3c0"] == {"vl": 1, "co": "8"}
+    assert grid_cells(before)["r3c0"] == {"marks": [1, 2, 3, 4], "colours": ["q"]}
+    assert grid_cells(after)["r3c0"] == {"digit": 1, "colours": ["8"]}
 
 
 def test_an_outside_cell_that_is_narrowed_shows_centre_marks_above_the_grid():
     before, after = _outside_before_after(make_step(["sky-column"], (-1, 3), [3, 4]))
 
-    assert grid_cells(after)["r0c4"] == {"cd": [3, 4], "co": "8"}
-    assert grid_cells(before)["r0c4"]["co"] == "q"
+    assert grid_cells(after)["r0c4"] == {"marks": [3, 4], "colours": ["8"]}
+    assert grid_cells(before)["r0c4"]["colours"] == ["q"]
 
 
 def test_a_mark_supposition_or_early_removal_can_name_a_cell_left_of_or_above_the_grid():
@@ -488,7 +472,10 @@ def test_the_grids_and_the_page_write_an_outside_cells_name_back(monkeypatch):
     suppose = drawings(OUTSIDE_RULES, record, guide)[3]
     page = build_page(OUTSIDE_RULES, record, guide)
 
-    assert grid_cells(suppose) == {"r3c0": {"vl": 2, "co": "7"}, "r0c4": {"co": "2"}}
+    assert grid_cells(suppose) == {
+        "r3c0": {"digit": 2, "colours": ["7"]},
+        "r0c4": {"colours": ["2"]},
+    }
     assert "Suppose r3c0 were 2" in page
 
 
@@ -498,3 +485,10 @@ def test_a_row_or_column_0_name_on_no_cell_is_refused_as_outside_the_grid(name):
 
     with pytest.raises(ValueError, match=f"{name}, outside the grid"):
         guide_file_module.parse(OUTSIDE_RULES, guide_file(entry))
+
+
+def test_the_page_refuses_a_cut_short_base_image_naming_its_id():
+    base_id = guide_grids.base_request(RULES)["id"]
+
+    with pytest.raises(ValueError, match=base_id):
+        build_page(RULES, RECORD, two_ideas(), base=png(1)[:-12])
