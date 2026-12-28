@@ -70,6 +70,8 @@ and grid-hunts. Neither imports the step prover.
 - `sudoku_kit.step_search`: the step search and the step record.
 - `sudoku_kit.guide_file`: the guide file the `/solve-guide` skill writes
   (`docs/guide-file.md`): reading it and checking it against the step record.
+- `sudoku_kit.guide_words`: the guide's words: a step record grouped into
+  deductions, and steps and constraints as text, read back into rules-file names.
 - `sudoku_kit.guide_html`: the solve guide page, built from one SudokuPad base
   image with each grid's marks as SVG over it (`sudoku_kit.guide_overlay`), and
   the plain render for the import check.

@@ -48,3 +48,8 @@ def chain_unchecked():
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(guide_file, "_check_chain", lambda *args: None)
         yield
+
+
+@pytest.fixture(scope="module")
+def dots_rules(diagonal_dots_run):
+    return json.loads((diagonal_dots_run[0] / "rules.json").read_text())

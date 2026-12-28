@@ -350,24 +350,32 @@ def _fits(poster, digit_at, time_limit):
     return status in SOLVED
 
 
-def _check_solution(rules, named, time_limit):
+def solution_digits(rules):
+    """{cell: digit} of the stored solution, outside cells included; empty when
+    there is none."""
     solution = rules.get("solution")
     if solution is None:
-        return {"passed": None, "failing": []}
+        return {}
     digit_at = {
         (r, c): digit
         for r, row in enumerate(solution)
         for c, digit in enumerate(row)
         if digit is not None
     }
-    digit_at |= {
+    return digit_at | {
         tuple(entry["cell"]): entry["digit"]
         for entry in rules.get("solution_outside") or []
     }
+
+
+def _check_solution(rules, named, time_limit):
+    if rules.get("solution") is None:
+        return {"passed": None, "failing": []}
+    digit_at = solution_digits(rules)
     failing = [
         f"given {cell_name(given['cell'])}"
         for given in rules["givens"]
-        if solution[given["cell"][0]][given["cell"][1]] != given["digit"]
+        if digit_at[tuple(given["cell"])] != given["digit"]
     ]
     failing += [
         name

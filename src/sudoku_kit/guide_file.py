@@ -282,18 +282,7 @@ def _known_solution(rules, final):
     stored solution, else each cell `final`, the record's last candidates,
     has solved."""
     known = {cell: next(iter(ds)) for cell, ds in final.items() if len(ds) == 1}
-    stored = rules.get("solution")
-    if stored is not None:
-        known |= {
-            (r, c): d
-            for r, row in enumerate(stored)
-            for c, d in enumerate(row)
-            if d is not None
-        }
-        known |= {
-            tuple(o["cell"]): o["digit"] for o in rules.get("solution_outside") or []
-        }
-    return known
+    return known | rules_file.solution_digits(rules)
 
 
 def explained(entry):
