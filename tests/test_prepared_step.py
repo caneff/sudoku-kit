@@ -3,11 +3,11 @@ each claim kind posts its own negation, and the results use the glossary's
 words.
 
 Blind to: outside callers -- no outside repo imports the step prover yet, so
-the renamed result fields (`proves`, `irreducible_set`) break no caller this
-run could miss. Also blind to the spec's static criteria: the seam's ruff
-select has no PLR0913 and nothing checks for isinstance dispatch, so
-`ruff check --select PLR0913 src/sudoku_kit/step_prover.py` flagging only the
-three public functions is checked by hand, not here.
+a renamed result field (`irreducible_set`) breaks no caller this run could
+miss. Also blind to the spec's static criteria: the seam's ruff select has no
+PLR0913 and nothing checks for isinstance dispatch, so
+`ruff check --select PLR0913 src/sudoku_kit/step_prover.py` flagging only
+the entry points and `_step` is checked by hand, not here.
 """
 
 from sudoku_kit.step_prover import (

@@ -20,15 +20,15 @@ from guide_helpers import (
     SUBSET_STEPS,
     TOY,
     Page,
-    _covered,
-    _guide_file,
-    _lines,
-    _toy,
     build_page,
     cell_name,
+    covered_steps,
     guided,
     make_record,
     make_step,
+    step_lines_of,
+    toy_page,
+    write_guide,
 )
 from guide_helpers import fill_entry as _fill
 from guide_helpers import guide_file as _guide
@@ -49,7 +49,7 @@ def _keys(page):
 
 
 def test_key_ideas_are_numbered_1_to_n_in_file_order_with_their_words():
-    page = _toy(
+    page = toy_page(
         SIX,
         _fill(1, 1),
         _key(2, 3, "The dot and the pair", ["First this.", "Then that."]),
@@ -69,7 +69,7 @@ def test_key_ideas_are_numbered_1_to_n_in_file_order_with_their_words():
 
 
 def test_each_key_idea_draws_its_grid_above_its_text_and_never_splits():
-    page = _toy(SIX[:3], _key(1, 1), _key(2, 2), _key(3, 3))
+    page = toy_page(SIX[:3], _key(1, 1), _key(2, 2), _key(3, 3))
 
     sections = page.find("section", "key")
     at = page.elements.index
@@ -91,7 +91,7 @@ def test_each_key_idea_draws_its_grid_above_its_text_and_never_splits():
 
 
 def test_the_break_in_label_shows_on_the_flagged_idea_only():
-    page = _toy(SIX, _key(1, 2), _key(3, 4, break_in=True), _key(5, 6))
+    page = toy_page(SIX, _key(1, 2), _key(3, 4, break_in=True), _key(5, 6))
 
     breakin = page.find("span", "breakin")
     sections = page.find("section", "key")
@@ -101,13 +101,13 @@ def test_the_break_in_label_shows_on_the_flagged_idea_only():
 
 
 def test_a_guide_with_no_flag_has_no_break_in_label():
-    page = _toy(SIX, _key(1, 6))
+    page = toy_page(SIX, _key(1, 6))
 
     assert not page.find(cls="breakin")
 
 
 def test_each_fill_stretch_is_its_sentence_and_a_collapsed_line_per_step():
-    page = _toy(
+    page = toy_page(
         SIX,
         _fill(1, 3, "Singles in the top rows."),
         _key(4, 4),
@@ -124,7 +124,7 @@ def test_each_fill_stretch_is_its_sentence_and_a_collapsed_line_per_step():
         "Show all 3 steps",
         "Show all 2 steps",
     ]
-    assert _lines(page) == [
+    assert step_lines_of(page) == [
         ("1", "r1c3 loses 4, from row 1."),
         ("2", "r1c1 loses 4, from white dot r1c1-r1c2."),
         ("3", "r2c3 loses 3 and 4, from row 2 and column 3."),
@@ -153,7 +153,7 @@ def test_the_page_opens_with_the_title_the_rules_text_and_the_starting_grid():
         rules_text="Normal sudoku rules apply.\nWhite dots join consecutive digits.",
         givens=[{"cell": [3, 3], "digit": 2}],
     )
-    page = _toy(
+    page = toy_page(
         [make_step(["white-a"], (0, 0), [1, 2, 3])],
         _key(1, 1),
         rules=rules,
@@ -180,7 +180,7 @@ def test_the_page_opens_with_the_title_the_rules_text_and_the_starting_grid():
 
 
 def test_without_an_image_the_page_shows_none():
-    page = _toy([make_step(["white-a"], (0, 0), [1, 2, 3])], _key(1, 1))
+    page = toy_page([make_step(["white-a"], (0, 0), [1, 2, 3])], _key(1, 1))
 
     assert not page.find("img", "original")
 
@@ -298,28 +298,28 @@ def test_the_command_line_renders_the_guide_file_it_is_given(
     out.mkdir()
     (out / "steps.json").write_bytes(diagonal_dots_steps.read_bytes())
     steps = len(diagonal_dots_record["steps"])
-    path = _guide_file(tmp_path, _guide(_fill(1, steps, "Every step, as fill.")))
+    path = write_guide(tmp_path, _guide(_fill(1, steps, "Every step, as fill.")))
 
     code = guided(main, [str(PUZZLE), str(out), "--guide", str(path)], tmp_path / "g")
 
     page = Page((out / "guide.html").read_text())
     assert code == 0
     assert [e[2] for e in page.find("p", "fill")] == ["Every step, as fill."]
-    assert _covered(page) == list(range(1, steps + 1))
+    assert covered_steps(page) == list(range(1, steps + 1))
 
 
 def test_the_unexplained_steps_are_listed_under_also_in_this_stretch():
-    page = _toy(SUBSET_STEPS, _key(1, 3, explains=[1, 3]))
+    page = toy_page(SUBSET_STEPS, _key(1, 3, explains=[1, 3]))
 
     details = page.find("details", "also")
     assert len(details) == 1
     summary = page.find("summary")
     assert [e[2] for e in summary] == ["Also in this stretch"]
-    assert _lines(page) == [("2", "r3c3 loses 4, from white dot r3c3-r3c4.")]
+    assert step_lines_of(page) == [("2", "r3c3 loses 4, from white dot r3c3-r3c4.")]
 
 
 def test_an_idea_with_no_list_explains_its_whole_run_and_lists_nothing_else():
-    page = _toy(SUBSET_STEPS, _key(1, 3))
+    page = toy_page(SUBSET_STEPS, _key(1, 3))
 
     assert not page.find("details")
 
@@ -395,7 +395,7 @@ def test_in_print_cards_and_fill_panels_pack_tighter_so_two_cards_share_a_page()
 def test_in_print_the_collapsed_step_lists_are_hidden_and_on_screen_they_stay():
     """Chris's ruling on #151: the HTML is the guide and the PDF only a
     printout, where a "Show all N steps" button does nothing."""
-    page = _toy(SIX, _fill(1, 3), _key(4, 6, explains=[4]))
+    page = toy_page(SIX, _fill(1, 3), _key(4, 6, explains=[4]))
 
     assert page.find("details") and page.find("details", "also")
     assert "display: none" in _rules(_print_css(), "details")

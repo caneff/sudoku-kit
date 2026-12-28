@@ -6,11 +6,11 @@ from guide_helpers import (
     SIX,
     SUBSET_STEPS,
     TOY,
-    _guide_file,
-    _toy,
     build_page,
     make_record,
     make_step,
+    toy_page,
+    write_guide,
 )
 from guide_helpers import fill_entry as _fill
 from guide_helpers import guide_file as _guide
@@ -118,7 +118,7 @@ def test_a_guide_file_that_is_not_json_is_refused_before_anything_is_written(
 def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(
     tmp_path, capsys, guide, named
 ):
-    path = _guide_file(tmp_path, guide)
+    path = write_guide(tmp_path, guide)
     out = tmp_path / "out"
 
     assert (
@@ -141,7 +141,7 @@ def test_a_guide_file_of_the_wrong_shape_is_refused_before_the_search(
 def test_a_guide_file_that_skips_a_step_is_refused_and_no_guide_is_written(
     tmp_path, capsys
 ):
-    path = _guide_file(tmp_path, _guide(_fill(2, 2)))
+    path = write_guide(tmp_path, _guide(_fill(2, 2)))
     out = tmp_path / "out"
 
     code = main(
@@ -158,7 +158,7 @@ def test_a_guide_file_that_skips_a_step_is_refused_and_no_guide_is_written(
 
 
 def test_unexplained_steps_after_an_ideas_first_explained_step_are_accepted():
-    _toy(SUBSET_STEPS, _key(1, 3, explains=[1]))
+    toy_page(SUBSET_STEPS, _key(1, 3, explains=[1]))
 
 
 @pytest.mark.parametrize(

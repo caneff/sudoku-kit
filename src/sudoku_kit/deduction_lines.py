@@ -15,7 +15,7 @@ id.
 Exit codes: 0 printed, 2 `rules.json` or `steps.json` missing, unreadable or
 malformed: a rules file `rules_file.load` refuses, a step record
 `step_search.load_record` refuses, or a step naming a constraint `rules.json`
-lacks.
+lacks or a cell off its board.
 """
 
 import argparse
@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 from sudoku_kit import guide_words, rules_file, step_search
+from sudoku_kit._guide_state import claim_marks
 from sudoku_kit.guide_file import states
 
 
@@ -41,15 +42,19 @@ def lines(rules, record):
 
 def _record(path, rules):
     """The step record at `path`, refused when there is none, or when a step
-    names a constraint `rules` lacks."""
+    names a constraint `rules` lacks or claims a cell off its board."""
     if not path.exists():
         raise ValueError(f"{path} does not exist")
     record = step_search.load_record(path)
     names = set(rules_file.registry(rules))
+    cells = set(rules_file.cells(rules))
     for k, step in enumerate(record["steps"], 1):
         unknown = [name for name in step["named"] if name not in names]
         if unknown:
             raise ValueError(f"{path} step {k} names {unknown}, not in rules.json")
+        off = sorted(claim_marks(step["claim"])[0] - cells)
+        if off:
+            raise ValueError(f"{path} step {k} claims {off}, off the board")
     return record
 
 

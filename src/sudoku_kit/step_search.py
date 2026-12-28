@@ -89,14 +89,27 @@ def claim_from_json(data):
         raise ValueError(f"claim {data!r} is not a JSON object")
     try:
         if "cell" in data:
-            return Place(tuple(data["cell"]), tuple(data["digits"]))
+            return Place(_cell(data["cell"]), tuple(map(_int, data["digits"])))
         if "chain" in data:
-            return Chain(tuple(tuple(c) for c in data["chain"]))
+            return Chain(tuple(map(_cell, data["chain"])))
         if "either" in data:
-            return Either(tuple({tuple(c): d for c, d in p} for p in data["either"]))
+            return Either(
+                tuple({_cell(c): _int(d) for c, d in p} for p in data["either"])
+            )
     except (KeyError, TypeError, ValueError) as e:
         raise ValueError(f"claim {data!r} is malformed: {e}") from e
     raise ValueError(f"claim {data!r} has none of cell, chain or either")
+
+
+def _int(value):
+    if not isinstance(value, int):
+        raise ValueError(f"{value!r} is not an integer")
+    return value
+
+
+def _cell(value):
+    row, column = value
+    return _int(row), _int(column)
 
 
 def new_record():
@@ -121,8 +134,8 @@ def _check_record(record, path):
     for field in ("steps", "timeouts"):
         if not isinstance(record.get(field), list):
             raise ValueError(f"{path} has no {field} list")
-    if "stuck" not in record or not isinstance(record["stuck"], dict | None):
-        raise ValueError(f"{path} has no stuck that is null or a JSON object")
+    if "stuck" not in record or not _is_stuck(record["stuck"]):
+        raise ValueError(f"{path} has no stuck that is null or a stuck point")
     for kind in ("step", "timeout"):
         for k, entry in enumerate(record[kind + "s"], 1):
             where = f"{path} {kind} {k}"
@@ -139,6 +152,26 @@ def _check_record(record, path):
                 or not all(isinstance(name, str) for name in named)
             ):
                 raise ValueError(f"{where} has no named list of constraints")
+            if kind == "step" and not isinstance(entry.get("hard"), bool):
+                raise ValueError(f"{where} has no hard flag, true or false")
+
+
+def _is_stuck(stuck):
+    """True when `stuck` is None, or holds what a reader takes from a stuck
+    point: the `timeouts` count and every cell's candidates."""
+    if stuck is None:
+        return True
+    try:
+        _int(stuck["timeouts"])
+        for row in stuck["candidates"]:
+            for digits in row:
+                list(map(_int, digits))
+        for outside in stuck["outside"]:
+            _cell(outside["cell"])
+            list(map(_int, outside["candidates"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
 
 
 def save_record(record, path):

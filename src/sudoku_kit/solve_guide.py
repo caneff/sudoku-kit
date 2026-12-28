@@ -160,16 +160,24 @@ def _parser():
     return parser
 
 
+def _page_path(args):
+    return args.output / "guide.html"
+
+
+def _grids_path(args):
+    return args.grids / "grids.json"
+
+
 def _drawn(args):
     """The files a guide is drawn into: guide.html, and grids.json when
     `--grids` names a directory."""
-    grids = [] if args.grids is None else [args.grids / "grids.json"]
-    return [args.output / "guide.html", *grids]
+    grids = [] if args.grids is None else [_grids_path(args)]
+    return [_page_path(args), *grids]
 
 
 def _check(args):
     """Read every input and run the checks, writing nothing: (rules, hint,
-    named, guide, record, search, checks). Raises ValueError on an input that
+    named, guide, search, checks). Raises ValueError on an input that
     cannot be used, TimeoutError when a time limit stops it."""
     if (args.grids is None) != (args.guide is None):
         raise ValueError("--guide and --grids go together: give both or neither")
@@ -183,7 +191,7 @@ def _check(args):
     if hint is not None:
         search.check_hint(hint, named)
     checks = rules_file.check(rules, args.time_limit)
-    return rules, hint, named, guide, record, search, checks
+    return rules, hint, named, guide, search, checks
 
 
 def _report_checks(args, rules, checks, image):
@@ -223,9 +231,10 @@ def _prove_hint(search, hint, named):
     return 5 if result.status == "timeout" else 4
 
 
-def _search(args, search, record):
+def _search(args, search):
     """Run the step search and print how it ended: its exit code."""
     outcome = search.run(args.max_steps)
+    record = search.record
     steps = record["steps"]
     hard = sum(step["hard"] for step in steps)
     print(f"search: {outcome} after {len(steps)} steps ({hard} hard)")
@@ -248,11 +257,10 @@ def _draw_guide(args, rules, record, guide, image):
     except TimeoutError as e:
         print(f"solve-guide: guide file {args.guide}: {e}", file=sys.stderr)
         return 5
-    page_path, grids_path = _drawn(args)
     base_request = guide_grids.base_request(rules)
     base_id = base_request["id"]
     args.grids.mkdir(parents=True, exist_ok=True)
-    _write(grids_path, [base_request])
+    _write(_grids_path(args), [base_request])
     # the base image is three files: the PNG, and the two render_grids.py
     # writes beside it
     names = (f"{base_id}.png", f"{base_id}.viewbox", "board.json")
@@ -266,7 +274,7 @@ def _draw_guide(args, rules, record, guide, image):
     except ValueError as e:
         print(f"solve-guide: {e}", file=sys.stderr)
         return 2
-    page_path.write_text(
+    _page_path(args).write_text(
         guide_html.guide_page(rules, record, grids, base, board, image)
     )
     return None
@@ -275,7 +283,7 @@ def _draw_guide(args, rules, record, guide, image):
 def main(argv=None):
     args = _parser().parse_args(argv)
     try:
-        rules, hint, named, guide, record, search, checks = _check(args)
+        rules, hint, named, guide, search, checks = _check(args)
     except ValueError as e:
         print(f"solve-guide: {e}", file=sys.stderr)
         return 2
@@ -288,7 +296,7 @@ def main(argv=None):
         code = _prove_hint(search, hint, named)
     if code is not None:
         return code
-    code = _search(args, search, record)
+    code = _search(args, search)
     if guide is None:
         print(
             "solve-guide: no guide.html written: give --guide <file>, the guide "
@@ -296,7 +304,7 @@ def main(argv=None):
             file=sys.stderr,
         )
         return code
-    return _draw_guide(args, rules, record, guide, image) or code
+    return _draw_guide(args, rules, search.record, guide, image) or code
 
 
 def _guide(path, rules, stale):

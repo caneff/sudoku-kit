@@ -14,7 +14,7 @@ costs anything that matters:
 - **Conversions:** about 20 `tuple(cell)`-style sites and 20 `cell_name` or
   `_cell` calls. No commit in the history fixes a bug from a mismatch
   between `[r, c]`, `(r, c)` and `"r1c1"`.
-- **The rebuilt registry** in `guide_html.deductions()` takes 0.3 ms on the
+- **The rebuilt registry** in `guide_words.deductions()` takes 0.3 ms on the
   largest fixture (000PT1, 121 clues).
 - **Schema fields** (`early_removals`, `supposition`, `holes`,
   `solution_outside`) each landed inside a feature spec that changed those

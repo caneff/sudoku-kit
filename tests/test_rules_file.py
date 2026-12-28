@@ -3,14 +3,21 @@
 import json
 
 import pytest
-from import_helpers import DIAGONAL_DOTS, SKYSCRAPER, _clue, _import, _import_only, _run
+from import_helpers import (
+    DIAGONAL_DOTS,
+    SKYSCRAPER,
+    clue_of,
+    import_changed,
+    import_only,
+    run_import,
+)
 
 from sudoku_kit import rules_file
 
 
 def _edited_rules(tmp_path, source, edit, name):
     """`source`'s rules file after `edit(rules)`, written to `tmp_path / name`."""
-    _run(source, tmp_path / "first")
+    run_import(source, tmp_path / "first")
     rules = json.loads((tmp_path / "first" / "rules.json").read_text())
     edit(rules)
     path = tmp_path / name
@@ -20,13 +27,13 @@ def _edited_rules(tmp_path, source, edit, name):
 
 def test_a_rules_file_with_one_dot_flipped_fails_a_check_naming_the_clue(tmp_path):
     def flip(rules):
-        _clue(rules, "difference", [0, 2], [1, 3]).update(rule="ratio", values=[2])
+        clue_of(rules, "difference", [0, 2], [1, 3]).update(rule="ratio", values=[2])
 
     source = _edited_rules(tmp_path, DIAGONAL_DOTS, flip, "flipped.json")
 
-    code, rules, checks = _run(source, tmp_path / "second")
+    code, rules, checks = run_import(source, tmp_path / "second")
 
-    flipped = _clue(rules, "ratio", [0, 2], [1, 3])
+    flipped = clue_of(rules, "ratio", [0, 2], [1, 3])
     assert code == 1
     assert checks["solution_fits"] == {"passed": False, "failing": [flipped["id"]]}
 
@@ -39,7 +46,7 @@ def test_a_rules_file_with_no_single_solution_fails_the_uniqueness_check(tmp_pat
         "bare.json",
     )
 
-    code, _, checks = _run(source, tmp_path / "second")
+    code, _, checks = run_import(source, tmp_path / "second")
 
     assert code == 1
     assert checks["unique"]["status"] == "not_unique"
@@ -54,7 +61,7 @@ def test_a_wrong_outside_digit_fails_the_check_naming_the_clue(tmp_path):
         "wrong.json",
     )
 
-    code, _, checks = _run(source, tmp_path / "second")
+    code, _, checks = run_import(source, tmp_path / "second")
 
     assert code == 1
     assert checks["solution_fits"]["failing"] == [
@@ -71,7 +78,7 @@ def test_a_rules_file_with_a_solution_and_no_outside_digit_is_refused(tmp_path, 
         "missing.json",
     )
 
-    assert _import_only([str(source), str(tmp_path / "second")]) == 2
+    assert import_only([str(source), str(tmp_path / "second")]) == 2
     assert "solution_outside" in capsys.readouterr().err
 
 
@@ -81,7 +88,7 @@ def test_a_clue_cell_two_steps_off_the_grid_is_refused(tmp_path, capsys):
 
     source = _edited_rules(tmp_path, SKYSCRAPER, far, "far.json")
 
-    assert _import_only([str(source), str(tmp_path / "second")]) == 2
+    assert import_only([str(source), str(tmp_path / "second")]) == 2
     assert "[-2, 3]" in capsys.readouterr().err
 
 
@@ -89,7 +96,7 @@ def test_a_given_the_stored_solution_breaks_fails_the_check_naming_the_cell(tmp_
     def wrong_given(puzzle):
         puzzle["cells"][4][5]["value"] = 1  # the stored solution holds 4 here
 
-    code, _ = _import(tmp_path, DIAGONAL_DOTS, wrong_given)
+    code, _ = import_changed(tmp_path, DIAGONAL_DOTS, wrong_given)
     checks = json.loads((tmp_path / "out" / "checks.json").read_text())
 
     assert code == 1

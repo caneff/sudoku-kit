@@ -12,11 +12,11 @@ from import_helpers import (
     DIAGONAL_DOTS,
     FIXTURES,
     SKYSCRAPER,
-    _changed,
-    _clue,
-    _import,
-    _import_only,
-    _run,
+    clue_of,
+    import_changed,
+    import_only,
+    run_import,
+    write_changed,
 )
 from link_helpers import DIAMOND, needs_app
 
@@ -29,7 +29,7 @@ SOLUTION = "534162612543256431143256325614461325"
 
 
 def test_diagonal_dots_imports_to_a_rules_file_that_passes_both_checks(tmp_path):
-    code, rules, checks = _run(DIAGONAL_DOTS, tmp_path)
+    code, rules, checks = run_import(DIAGONAL_DOTS, tmp_path)
 
     assert code == 0
     assert checks["unique"]["status"] == "unique"
@@ -46,11 +46,11 @@ def test_diagonal_dots_imports_to_a_rules_file_that_passes_both_checks(tmp_path)
     assert len(rules["clues"]) == 16
     assert len({c["id"] for c in rules["clues"]}) == 16
     # The black dot at the corner below r1c5 and right of it (top right).
-    assert _clue(rules, "ratio", [0, 4], [1, 5])["values"] == [2]
-    assert _clue(rules, "ratio", [0, 5], [1, 4])["values"] == [2]
+    assert clue_of(rules, "ratio", [0, 4], [1, 5])["values"] == [2]
+    assert clue_of(rules, "ratio", [0, 5], [1, 4])["values"] == [2]
     # The white dot on the box corner at the top middle.
-    assert _clue(rules, "difference", [0, 2], [1, 3])["values"] == [1]
-    assert _clue(rules, "difference", [0, 3], [1, 2])["values"] == [1]
+    assert clue_of(rules, "difference", [0, 2], [1, 3])["values"] == [1]
+    assert clue_of(rules, "difference", [0, 3], [1, 2])["values"] == [1]
 
 
 @needs_app
@@ -61,13 +61,13 @@ def test_the_committed_puzzle_json_is_what_the_link_decodes_to():
 
 @needs_app
 def test_the_link_and_its_puzzle_json_import_to_the_same_rules_file(tmp_path):
-    _, from_link, _ = _run(DIAGONAL_DOTS_LINK, tmp_path / "link")
-    _, from_json, _ = _run(DIAGONAL_DOTS, tmp_path / "json")
+    _, from_link, _ = run_import(DIAGONAL_DOTS_LINK, tmp_path / "link")
+    _, from_json, _ = run_import(DIAGONAL_DOTS, tmp_path / "json")
     assert from_link == from_json
 
 
 def _link_file(tmp_path, change):
-    return _changed(tmp_path, DIAGONAL_DOTS, change)
+    return write_changed(tmp_path, DIAGONAL_DOTS, change)
 
 
 def test_rules_text_naming_no_reading_for_a_dot_colour_is_refused(tmp_path, capsys):
@@ -78,7 +78,7 @@ def test_rules_text_naming_no_reading_for_a_dot_colour_is_refused(tmp_path, caps
         )
 
     assert (
-        _import_only([str(_link_file(tmp_path, no_black_reading)), str(tmp_path)]) == 2
+        import_only([str(_link_file(tmp_path, no_black_reading)), str(tmp_path)]) == 2
     )
     assert "gives no reading for a black dot" in capsys.readouterr().err
     assert not (tmp_path / "rules.json").exists()
@@ -91,9 +91,7 @@ def test_a_corner_dot_without_diagonal_rules_text_is_refused(tmp_path, capsys):
             "consecutive; cells joined by a black dot are in a 2:1 ratio."
         )
 
-    assert (
-        _import_only([str(_link_file(tmp_path, orthogonal_text)), str(tmp_path)]) == 2
-    )
+    assert import_only([str(_link_file(tmp_path, orthogonal_text)), str(tmp_path)]) == 2
     assert "corner" in capsys.readouterr().err
 
 
@@ -111,10 +109,10 @@ def test_an_orthogonal_dot_joins_the_two_cells_either_side_of_its_edge(tmp_path)
         )
         puzzle["metadata"]["rules"] += " Orthogonal dots follow the same rules."
 
-    _import_only([str(_link_file(tmp_path, add_edge_dot)), str(tmp_path)])
+    import_only([str(_link_file(tmp_path, add_edge_dot)), str(tmp_path)])
     rules = json.loads((tmp_path / "rules.json").read_text())
 
-    assert _clue(rules, "difference", [3, 0], [3, 1])["values"] == [1]
+    assert clue_of(rules, "difference", [3, 0], [3, 1])["values"] == [1]
 
 
 @pytest.mark.parametrize(
@@ -134,7 +132,7 @@ def test_a_shape_the_importer_does_not_read_is_refused_by_name(tmp_path, capsys,
     def add(puzzle):
         puzzle.setdefault(kind, []).append(item)
 
-    assert _import_only([str(_link_file(tmp_path, add)), str(tmp_path)]) == 2
+    assert import_only([str(_link_file(tmp_path, add)), str(tmp_path)]) == 2
     assert kind in capsys.readouterr().err
 
 
@@ -151,7 +149,7 @@ def _by_rule(rules, rule):
 def test_cool_s_imports_its_lines_and_passes_both_checks(tmp_path):
     """Logic Masters 000K0Q: slow thermos, renbans, Dutch whispers and a white
     dot on a 9x9, the stored solution satisfying every one."""
-    code, rules, checks = _run(COOL_S, tmp_path)
+    code, rules, checks = run_import(COOL_S, tmp_path)
 
     assert code == 0
     assert checks["unique"]["status"] == "unique"
@@ -165,7 +163,7 @@ def test_cool_s_imports_its_lines_and_passes_both_checks(tmp_path):
 
 
 def test_cool_s_thermos_run_from_the_bulb_and_whispers_read_four(tmp_path):
-    _, rules, _ = _run(COOL_S, tmp_path)
+    _, rules, _ = run_import(COOL_S, tmp_path)
 
     # The bulbs sit at r5c9 and r6c7; each path starts there, seven cells long.
     starts = sorted(c["cells"][0] for c in _by_rule(rules, "slow_thermo"))
@@ -185,7 +183,7 @@ def test_cool_s_link_decodes_to_its_committed_puzzle_json():
 
 
 def _cool_s(tmp_path, change):
-    return _changed(tmp_path, COOL_S, change)
+    return write_changed(tmp_path, COOL_S, change)
 
 
 def test_a_thermo_without_the_word_slow_reads_as_a_strict_thermo(tmp_path):
@@ -194,7 +192,7 @@ def test_a_thermo_without_the_word_slow_reads_as_a_strict_thermo(tmp_path):
         puzzle["metadata"]["rules"] = text.replace("slow thermometer", "thermometer")
 
     # Read strict, the puzzle's own solution breaks them: the clue's rule moved.
-    assert _import_only([str(_cool_s(tmp_path, strict)), str(tmp_path)]) == 1
+    assert import_only([str(_cool_s(tmp_path, strict)), str(tmp_path)]) == 1
     rules = json.loads((tmp_path / "rules.json").read_text())
     assert len(_by_rule(rules, "thermo")) == 2
     assert _by_rule(rules, "slow_thermo") == []
@@ -205,7 +203,7 @@ def test_a_german_whispers_sentence_reads_its_own_minimum(tmp_path):
         text = puzzle["metadata"]["rules"]
         puzzle["metadata"]["rules"] = text.replace("at least 4", "at least 5")
 
-    _import_only([str(_cool_s(tmp_path, german)), str(tmp_path)])
+    import_only([str(_cool_s(tmp_path, german)), str(tmp_path)])
     rules = json.loads((tmp_path / "rules.json").read_text())
     assert {tuple(c["values"]) for c in _by_rule(rules, "whisper")} == {(5,)}
 
@@ -215,7 +213,7 @@ def test_a_whispers_sentence_with_no_minimum_is_refused(tmp_path, capsys):
         text = puzzle["metadata"]["rules"]
         puzzle["metadata"]["rules"] = text.replace("at least 4", "a lot")
 
-    assert _import_only([str(_cool_s(tmp_path, vague)), str(tmp_path)]) == 2
+    assert import_only([str(_cool_s(tmp_path, vague)), str(tmp_path)]) == 2
     assert "at least" in capsys.readouterr().err
 
 
@@ -224,7 +222,7 @@ def test_a_line_colour_the_rules_text_never_names_is_refused(tmp_path, capsys):
         text = puzzle["metadata"]["rules"]
         puzzle["metadata"]["rules"] = text.replace("Pink", "Purple")
 
-    assert _import_only([str(_cool_s(tmp_path, no_pink)), str(tmp_path)]) == 2
+    assert import_only([str(_cool_s(tmp_path, no_pink)), str(tmp_path)]) == 2
     assert "pink" in capsys.readouterr().err
 
 
@@ -232,7 +230,7 @@ def test_a_thermo_line_with_no_bulb_underlay_is_refused(tmp_path, capsys):
     def bulbless(puzzle):
         puzzle["underlays"] = puzzle["underlays"][:1]
 
-    assert _import_only([str(_cool_s(tmp_path, bulbless)), str(tmp_path)]) == 2
+    assert import_only([str(_cool_s(tmp_path, bulbless)), str(tmp_path)]) == 2
     assert "no bulb" in capsys.readouterr().err
 
 
@@ -242,7 +240,7 @@ def test_an_underlay_that_is_no_thermo_bulb_is_refused(tmp_path, capsys):
             {"center": [0.5, 4.5], "width": 0.8, "height": 0.8, "rounded": True}
         )
 
-    assert _import_only([str(_cool_s(tmp_path, extra)), str(tmp_path)]) == 2
+    assert import_only([str(_cool_s(tmp_path, extra)), str(tmp_path)]) == 2
     assert "bulb" in capsys.readouterr().err
 
 
@@ -250,7 +248,7 @@ def test_a_line_that_bends_between_cells_is_refused(tmp_path, capsys):
     def bent(puzzle):
         puzzle["lines"][0]["wayPoints"][1] = [3.5, 7.5]
 
-    assert _import_only([str(_cool_s(tmp_path, bent)), str(tmp_path)]) == 2
+    assert import_only([str(_cool_s(tmp_path, bent)), str(tmp_path)]) == 2
     assert "bending" in capsys.readouterr().err
 
 
@@ -263,7 +261,7 @@ DUTCH_DOTS_LINK = FIXTURES / "dutch-dots-000KVY.txt"
 def test_dutch_dots_fills_in_the_cells_between_straight_waypoints(tmp_path):
     """Logic Masters 000KVY: sixteen straight whisper lines of three cells,
     each drawn with two waypoints, plus black dots."""
-    code, rules, checks = _run(DUTCH_DOTS, tmp_path)
+    code, rules, checks = run_import(DUTCH_DOTS, tmp_path)
 
     assert code == 0
     assert checks["unique"]["status"] == "unique"
@@ -288,7 +286,7 @@ def test_a_thermo_drawn_from_its_tip_to_its_bulb_is_written_bulb_first(tmp_path)
             if line["color"] == "#aaaf":
                 line["wayPoints"].reverse()
 
-    assert _import_only([str(_cool_s(tmp_path, reversed_lines)), str(tmp_path)]) == 0
+    assert import_only([str(_cool_s(tmp_path, reversed_lines)), str(tmp_path)]) == 0
     rules = json.loads((tmp_path / "rules.json").read_text())
     starts = sorted(c["cells"][0] for c in _by_rule(rules, "slow_thermo"))
     assert starts == [[4, 8], [5, 6]]
@@ -315,7 +313,7 @@ def _passes(code, checks):
 def test_the_arrow_and_the_whispers_import_with_two_digit_pills(tmp_path):
     """Logic Masters 000K2E: five arrows from two-cell pills, Dutch whispers
     and white dots on a 9x9."""
-    code, rules, checks = _run(ARROWS, tmp_path)
+    code, rules, checks = run_import(ARROWS, tmp_path)
 
     _passes(code, checks)
     arrows = _by_rule(rules, "arrow")
@@ -336,7 +334,7 @@ def test_the_arrow_and_the_whispers_import_with_two_digit_pills(tmp_path):
 def test_nextdoor_imports_skyscrapers_whose_digits_are_outside_cells(tmp_path):
     """Logic Masters 000N2S, Nextdoor: a 4x4 inside a ring of outside cells, four
     skyscraper clues and four renbans."""
-    code, rules, checks = _run(SKYSCRAPER, tmp_path)
+    code, rules, checks = run_import(SKYSCRAPER, tmp_path)
 
     _passes(code, checks)
     assert rules["size"] == 4
@@ -361,7 +359,7 @@ def test_nextdoor_imports_skyscrapers_whose_digits_are_outside_cells(tmp_path):
 def test_berlin_hostel_imports_numbered_rooms_and_a_german_whisper(tmp_path):
     """Logic Masters 000NQN, Berlin Hostel: three numbered rooms and one German
     whisper (at least 2) that runs through two of the outside cells."""
-    code, rules, checks = _run(ROOMS, tmp_path)
+    code, rules, checks = run_import(ROOMS, tmp_path)
 
     _passes(code, checks)
     assert len(_by_rule(rules, "numbered_rooms")) == 3
@@ -379,7 +377,7 @@ def test_berlin_hostel_imports_numbered_rooms_and_a_german_whisper(tmp_path):
 def test_points_of_interest_reads_an_arrow_whose_bulb_is_an_outside_cell(tmp_path):
     """Logic Masters 000MWP, Points of Interest: skyscrapers and arrows, one
     arrow's bulb being the skyscraper outside cell beside row 3."""
-    code, rules, checks = _run(POINTS, tmp_path)
+    code, rules, checks = run_import(POINTS, tmp_path)
 
     _passes(code, checks)
     assert len(_by_rule(rules, "skyscraper")) == 4
@@ -416,7 +414,7 @@ def test_outside_digits_no_rule_reads_are_refused(tmp_path, capsys):
         text = puzzle["metadata"]["rules"].replace("Skyscrapers", "Towers")
         puzzle["metadata"]["rules"] = text.replace("skyscraper", "tower")
 
-    assert _import(tmp_path, POINTS, renamed)[0] == 2
+    assert import_changed(tmp_path, POINTS, renamed)[0] == 2
     assert "no rule reads" in capsys.readouterr().err
 
 
@@ -425,7 +423,7 @@ def test_a_stored_digit_at_a_corner_of_the_sheet_is_refused(tmp_path, capsys):
         solution = puzzle["metadata"]["solution"]
         puzzle["metadata"]["solution"] = "3" + solution[1:]
 
-    assert _import(tmp_path, SKYSCRAPER, corner)[0] == 2
+    assert import_changed(tmp_path, SKYSCRAPER, corner)[0] == 2
     assert "no row or column" in capsys.readouterr().err
 
 
@@ -436,7 +434,7 @@ def test_rules_text_naming_both_skyscrapers_and_numbered_rooms_reads_neither(
         _no_arrows(puzzle)
         _say(puzzle, "Numbered rooms apply too.")
 
-    assert _import(tmp_path, POINTS, both)[0] == 2
+    assert import_changed(tmp_path, POINTS, both)[0] == 2
     assert "no rule reads" in capsys.readouterr().err
 
 
@@ -445,7 +443,7 @@ def test_an_arrow_the_rules_text_never_names_is_refused(tmp_path, capsys):
         text = puzzle["metadata"]["rules"].replace("Arrows", "Pointers")
         puzzle["metadata"]["rules"] = text.replace("arrow", "pointer")
 
-    assert _import(tmp_path, POINTS, silent)[0] == 2
+    assert import_changed(tmp_path, POINTS, silent)[0] == 2
     assert "never says arrow" in capsys.readouterr().err
 
 
@@ -453,7 +451,7 @@ def test_an_arrow_that_starts_outside_any_bulb_is_refused(tmp_path, capsys):
     def stray(puzzle):
         puzzle["arrows"][0]["wayPoints"][0] = [2.5, 2.5]
 
-    assert _import(tmp_path, POINTS, stray)[0] == 2
+    assert import_changed(tmp_path, POINTS, stray)[0] == 2
     assert "start outside a bulb" in capsys.readouterr().err
 
 
@@ -461,7 +459,7 @@ def test_a_bulb_with_no_arrow_is_refused(tmp_path, capsys):
     def orphan(puzzle):
         puzzle["arrows"].pop(0)
 
-    assert _import(tmp_path, POINTS, orphan)[0] == 2
+    assert import_changed(tmp_path, POINTS, orphan)[0] == 2
     assert "overlays" in capsys.readouterr().err
 
 
@@ -472,7 +470,7 @@ def _first_cage(puzzle):
 
 def test_a_cage_with_a_sum_is_a_killer_cage_when_the_text_says_so(tmp_path):
     # r1c1 and r1c2 hold 5 and 3 in the stored solution.
-    code, rules = _import(tmp_path, DIAGONAL_DOTS, _first_cage)
+    code, rules = import_changed(tmp_path, DIAGONAL_DOTS, _first_cage)
 
     assert code == 0
     cage = _clue_by_id(rules, "killer-cage-r1c1-r1c2")
@@ -491,7 +489,7 @@ def test_a_killer_cage_that_the_stored_solution_breaks_fails_its_check(tmp_path)
         _first_cage(puzzle)
         puzzle["cages"][0]["value"] = "9"
 
-    code, _ = _import(tmp_path, DIAGONAL_DOTS, wrong_total)
+    code, _ = import_changed(tmp_path, DIAGONAL_DOTS, wrong_total)
     checks = json.loads((tmp_path / "out" / "checks.json").read_text())
 
     assert code == 1
@@ -512,7 +510,7 @@ def test_a_cage_that_is_not_a_unique_sum_is_refused(tmp_path, capsys, change):
         _first_cage(puzzle)
         change(puzzle["cages"][0])
 
-    assert _import(tmp_path, DIAGONAL_DOTS, edit)[0] == 2
+    assert import_changed(tmp_path, DIAGONAL_DOTS, edit)[0] == 2
     assert "cages" in capsys.readouterr().err
 
 
@@ -526,7 +524,7 @@ def _little_killer(puzzle):
 
 def test_a_number_beside_the_grid_with_an_arrow_is_a_little_killer(tmp_path):
     # The diagonal up and left from below r6c3 holds r6c2 = 6 and r5c1 = 3.
-    code, rules = _import(tmp_path, DIAGONAL_DOTS, _little_killer)
+    code, rules = import_changed(tmp_path, DIAGONAL_DOTS, _little_killer)
 
     assert code == 0
     [clue] = _by_rule(rules, "little_killer")
@@ -539,7 +537,7 @@ def test_a_little_killer_arrow_that_is_not_diagonal_is_refused(tmp_path, capsys)
         _little_killer(puzzle)
         puzzle["arrows"][0]["wayPoints"][1] = [6.068, 2.266]
 
-    assert _import(tmp_path, DIAGONAL_DOTS, straight)[0] == 2
+    assert import_changed(tmp_path, DIAGONAL_DOTS, straight)[0] == 2
     assert "not diagonal" in capsys.readouterr().err
 
 
@@ -548,7 +546,7 @@ def test_a_clue_number_with_no_arrow_is_refused(tmp_path, capsys):
         _little_killer(puzzle)
         puzzle["arrows"] = []
 
-    assert _import(tmp_path, DIAGONAL_DOTS, orphan)[0] == 2
+    assert import_changed(tmp_path, DIAGONAL_DOTS, orphan)[0] == 2
     assert "overlays" in capsys.readouterr().err
 
 
@@ -559,12 +557,12 @@ def test_a_little_killer_the_rules_text_never_names_is_refused(tmp_path, capsys)
             "Little killers", "Sums"
         )
 
-    assert _import(tmp_path, DIAGONAL_DOTS, silent)[0] == 2
+    assert import_changed(tmp_path, DIAGONAL_DOTS, silent)[0] == 2
     assert "never says little killer" in capsys.readouterr().err
 
 
 def test_anti_knight_text_adds_every_knights_move_pair(tmp_path):
-    code, rules = _import(
+    code, rules = import_changed(
         tmp_path,
         DIAGONAL_DOTS,
         lambda p: _say(p, "Anti-knight: cells a knight's move apart may not match."),
@@ -582,7 +580,7 @@ def test_anti_knight_text_adds_every_knights_move_pair(tmp_path):
 
 
 def test_a_knight_sentence_that_forbids_nothing_is_refused(tmp_path, capsys):
-    code, _ = _import(
+    code, _ = import_changed(
         tmp_path, DIAGONAL_DOTS, lambda p: _say(p, "A knight sits on r1c1.")
     )
     assert code == 2
@@ -598,7 +596,7 @@ CENTRAL_HEATING_LINK = FIXTURES / "central-heating-000NOD.txt"
 def test_central_heating_imports_strict_thermos_and_passes_both_checks(tmp_path):
     """Logic Masters 000NOD, Central Heating (rated 1): thermometers that rise
     from the bulb with no 'slow', beside numbered rooms, on a 4x4."""
-    code, rules, checks = _run(CENTRAL_HEATING, tmp_path)
+    code, rules, checks = run_import(CENTRAL_HEATING, tmp_path)
 
     _passes(code, checks)
     thermos = _by_rule(rules, "thermo")
@@ -622,7 +620,7 @@ def test_two_killer_cages_with_the_same_ends_get_distinct_ids(tmp_path):
         ]
         _say(puzzle, "Killer cages: digits in a cage differ and sum to its total.")
 
-    code, rules = _import(tmp_path, DIAGONAL_DOTS, two_cages)
+    code, rules = import_changed(tmp_path, DIAGONAL_DOTS, two_cages)
 
     assert code == 0
     cages = _by_rule(rules, "killer_cage")
@@ -662,7 +660,7 @@ def test_lockout_tessellation_imports_and_passes_both_checks(tmp_path):
     """Logic Masters 000PT1 (rated 2): a tessellation of octagons and squares on
     a diamond of cells, rows and columns each a consecutive set, and three
     lockout lines whose ends are drawn as diamonds."""
-    code, rules, checks = _run(LOCKOUT_TESSELLATION, tmp_path)
+    code, rules, checks = run_import(LOCKOUT_TESSELLATION, tmp_path)
 
     _passes(code, checks)
     assert rules["size"] == 9 and rules["regions"] == []
@@ -675,7 +673,7 @@ def test_lockout_tessellation_imports_and_passes_both_checks(tmp_path):
 def test_lockout_tessellation_reads_the_three_lockout_lines(tmp_path):
     """A stroke through a middle diamond is two lockout lines, each from one
     diamond to the next; the white halo drawn under each stroke is no line."""
-    _, rules, _ = _run(LOCKOUT_TESSELLATION, tmp_path)
+    _, rules, _ = run_import(LOCKOUT_TESSELLATION, tmp_path)
 
     lockouts = _by_rule(rules, "lockout")
     assert all(c["values"] == [4] for c in lockouts)
@@ -691,7 +689,7 @@ def test_lockout_tessellation_reads_the_three_lockout_lines(tmp_path):
 
 
 def test_lockout_tessellation_reads_a_consecutive_set_for_each_longer_line(tmp_path):
-    _, rules, _ = _run(LOCKOUT_TESSELLATION, tmp_path)
+    _, rules, _ = run_import(LOCKOUT_TESSELLATION, tmp_path)
 
     sets = [
         {tuple(cell) for cell in c["cells"]} for c in _by_rule(rules, "consecutive_set")
@@ -705,7 +703,7 @@ def test_lockout_tessellation_reads_a_consecutive_set_for_each_longer_line(tmp_p
 
 def test_lockout_tessellation_pairs_every_two_cells_sharing_an_edge(tmp_path):
     """Side by side always; corner to corner only for two octagons."""
-    _, rules, _ = _run(LOCKOUT_TESSELLATION, tmp_path)
+    _, rules, _ = run_import(LOCKOUT_TESSELLATION, tmp_path)
 
     pairs = {frozenset(map(tuple, c["cells"])) for c in _by_rule(rules, "tessellation")}
     expected = set()
@@ -731,7 +729,7 @@ def test_a_hole_in_a_stored_solution_beside_regions_is_refused(tmp_path, capsys)
     def boxed(puzzle):
         puzzle["regions"] = [[[r, c] for c in range(9)] for r in range(9)]
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, boxed)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, boxed)
 
     assert code == 2
     assert "stored solution" in capsys.readouterr().err
@@ -741,7 +739,7 @@ def test_a_lockout_diamond_on_no_lockout_line_is_refused(tmp_path, capsys):
     def stray(puzzle):
         puzzle["overlays"].append({**puzzle["overlays"][0], "center": [0.5, 0.5]})
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, stray)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, stray)
 
     assert code == 2
     assert "other than black and white dots" in capsys.readouterr().err
@@ -758,7 +756,7 @@ def test_a_lockout_line_not_ending_on_a_diamond_at_both_ends_is_refused(
     def no_end(puzzle):
         puzzle["overlays"] = [o for o in puzzle["overlays"] if o["center"] != gone]
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, no_end)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, no_end)
 
     assert code == 2
     assert "does not start and end on a diamond" in capsys.readouterr().err
@@ -769,7 +767,7 @@ def test_a_lockout_with_no_smallest_gap_is_refused(tmp_path, capsys):
         rules = puzzle["metadata"]["rules"]
         puzzle["metadata"]["rules"] = rules.replace("differ by at least 4", "differ")
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, no_gap)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, no_gap)
 
     assert code == 2
     assert "at least" in capsys.readouterr().err
@@ -779,7 +777,7 @@ def test_a_tessellation_with_no_tile_outlines_is_refused(tmp_path, capsys):
     def bare(puzzle):
         puzzle["lines"] = [x for x in puzzle["lines"] if x["thickness"] > 1]
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, bare)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, bare)
 
     assert code == 2
     assert "tile" in capsys.readouterr().err
@@ -789,7 +787,7 @@ def test_a_holed_board_with_no_stored_solution_is_refused(tmp_path, capsys):
     def unsolved(puzzle):
         del puzzle["metadata"]["solution"]
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, unsolved)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, unsolved)
 
     assert code == 2
     assert "no regions and no stored solution" in capsys.readouterr().err
@@ -802,7 +800,7 @@ def test_a_stored_solution_character_that_is_not_a_digit_or_a_dot_is_refused(
         solution = puzzle["metadata"]["solution"]
         puzzle["metadata"]["solution"] = solution.replace("1", "?", 1)
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, stray)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, stray)
 
     assert code == 2
     assert "no digit" in capsys.readouterr().err
@@ -816,7 +814,7 @@ def test_an_edge_sentence_that_forbids_nothing_is_refused(tmp_path, capsys):
             "Cells sharing an edge are tiles.",
         )
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, mild)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, mild)
 
     assert code == 2
     assert "forbid a repeat" in capsys.readouterr().err
@@ -832,7 +830,7 @@ def test_a_consecutive_set_sentence_naming_no_row_or_column_is_refused(
             "Each box contains",
         )
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, boxed)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, boxed)
 
     assert code == 2
     assert "naming no row or column" in capsys.readouterr().err
@@ -849,7 +847,7 @@ def test_a_consecutive_set_sentence_about_a_line_is_a_line_rules(tmp_path):
             rules + " A narrow pink renban line holds a consecutive set of digits."
         )
 
-    code, rules = _import(tmp_path, COOL_S, reworded)
+    code, rules = import_changed(tmp_path, COOL_S, reworded)
 
     assert code in (0, 1)
     assert _by_rule(rules, "consecutive_set") == []
@@ -862,7 +860,7 @@ def test_an_edge_sentence_without_the_word_tessellation_is_not_read(tmp_path):
     def edge(puzzle):
         _say(puzzle, "Cells sharing an edge may not be consecutive.")
 
-    code, rules = _import(tmp_path, DUTCH_DOTS, edge)
+    code, rules = import_changed(tmp_path, DUTCH_DOTS, edge)
 
     assert code in (0, 1)
     assert _by_rule(rules, "tessellation") == []
@@ -884,7 +882,7 @@ def test_a_rule_line_stored_as_a_path_the_importer_cannot_read_is_refused(
         line = next(x for x in puzzle["lines"] if x["thickness"] == 12.8)
         line["d"] = path
 
-    code, _ = _import(tmp_path, LOCKOUT_TESSELLATION, bad)
+    code, _ = import_changed(tmp_path, LOCKOUT_TESSELLATION, bad)
 
     assert code == 2
     err = capsys.readouterr().err

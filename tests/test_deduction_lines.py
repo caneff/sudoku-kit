@@ -113,6 +113,24 @@ def test_a_malformed_record_or_rules_file_is_refused_naming_it(
     assert re.search(cause, err)
 
 
+@pytest.mark.parametrize(
+    "claim",
+    [
+        {"cell": [9, 9], "digits": [1]},
+        {"chain": [[0, 0], [0, 4]]},
+        {"either": [[[[4, 0], 1]]]},
+    ],
+)
+def test_a_claim_on_a_cell_off_the_board_is_refused_naming_it(tmp_path, capsys, claim):
+    step = make_step(["row 1"], (0, 0), [1]) | {"claim": claim}
+    _write(tmp_path, TOY, make_record(step))
+
+    code, lines, err = _run(tmp_path, capsys)
+
+    assert (code, lines) == (2, [])
+    assert re.search(r"steps\.json step 1 .*off the board", err)
+
+
 def test_a_directory_with_no_step_record_is_refused_naming_the_file(tmp_path, capsys):
     (tmp_path / "rules.json").write_text(json.dumps(TOY))
 

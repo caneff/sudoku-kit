@@ -9,7 +9,8 @@ import json
 import struct
 import zlib
 from html.parser import HTMLParser
-from pathlib import Path
+
+from import_helpers import DIAGONAL_DOTS
 
 from sudoku_kit import guide_grids, guide_html, guide_overlay, step_search
 
@@ -266,10 +267,7 @@ def toy_drawings(guide, record=RECORD, rules=RULES):
     return drawings(rules, record, guide)
 
 
-FIXTURES = Path(__file__).parent / "solve_guide"
-
-
-PUZZLE = FIXTURES / "diagonal-dots-000HUJ.json"
+PUZZLE = DIAGONAL_DOTS
 
 
 class Page(HTMLParser):
@@ -311,21 +309,21 @@ class Page(HTMLParser):
         ]
 
 
-def _toy(steps, *entries, rules=TOY, image=None):
+def toy_page(steps, *entries, rules=TOY, image=None):
     return Page(build_page(rules, make_record(*steps), guide_file(*entries), image))
 
 
-def _lines(page):
+def step_lines_of(page):
     """[(data-steps, text)] of each step line, in page order."""
     return [(e[1]["data-steps"], e[2]) for e in page.find("li", "step")]
 
 
-def _covered(page):
+def covered_steps(page):
     """The step numbers the step lines cover, sorted."""
-    return sorted(int(n) for steps, _ in _lines(page) for n in steps.split())
+    return sorted(int(n) for steps, _ in step_lines_of(page) for n in steps.split())
 
 
-def _guide_file(tmp_path, guide):
+def write_guide(tmp_path, guide):
     path = tmp_path / "guide.json"
     path.write_text(json.dumps(guide))
     return path

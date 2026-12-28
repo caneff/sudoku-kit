@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from import_helpers import _import_only
+from import_helpers import import_only
 
 from sudoku_kit.solve_guide import main
 
@@ -13,7 +13,7 @@ def test_a_json_file_that_is_neither_a_puzzle_nor_a_rules_file_is_refused(
 ):
     source = tmp_path / "other.json"
     source.write_text(json.dumps({"hello": 1}))
-    assert _import_only([str(source), str(tmp_path / "out")]) == 2
+    assert import_only([str(source), str(tmp_path / "out")]) == 2
     assert str(source) in capsys.readouterr().err
 
 
